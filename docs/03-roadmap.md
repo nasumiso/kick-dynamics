@@ -6,7 +6,7 @@
 
 > 2026-11-25 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 2（点接触のばね・脚のモデル）の仕様の作成**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。範囲・段階を承認済み、次は P2-A1 の文献の確認）。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
+**いま：Phase 2（点接触のばね・脚のモデル）の仕様の作成**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。範囲・段階と値の候補（P2-A1）まで決定、次は P2-A2 の正本の更新）。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
