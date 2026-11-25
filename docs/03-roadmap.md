@@ -6,7 +6,7 @@
 
 > 2026-11-25 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 2（点接触のばね・脚のモデル）の仕様の作成**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。範囲・段階と値の候補（P2-A1）まで決定、次は P2-A2 の正本の更新）。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
+**いま：Phase 2（点接触のばね・脚のモデル）の仕様の作成**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。2a の仕様を確定（P2-A2）、次は IV-08 の独立導出と実装）。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
@@ -14,7 +14,7 @@
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
-| **Phase 2　点接触のばね・脚のモデル** | **作業中**（仕様の作成。P2-A0 承認済み） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
+| **Phase 2　点接触のばね・脚のモデル** | **作業中**（2a の仕様を確定、P2-A2） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
