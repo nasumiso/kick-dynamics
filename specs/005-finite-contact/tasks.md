@@ -1,6 +1,6 @@
 # 005 Phase 2 タスク（案）
 
-> 状態：P2-S00・P2-A0〜P2-A2 完了（2026-11-26）。次は P2-B1（IV-08 の独立導出）と P2-B2（実装、B1 と並行可）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
+> 状態：P2-S00・P2-A0〜P2-A2・P2-B1・P2-B2 完了（2026-11-28）。次は P2-B3（IV-08 の照合）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
 > 使い方は [001 の tasks.md](../001-kick-prototype/tasks.md) の「使い方」と同じ。
 
 ## P2-A 着手前の決定と仕様
@@ -35,8 +35,16 @@
 
 ## P2-B 2a 有限時間の接触
 
-### [ ] P2-B1 Codex による独立導出（IV-08）
-### [ ] P2-B2 Core の接触力モデル・積分・出力と VER（依存：P2-A2。B1 と並行可）
+### [x] P2-B1 Codex による独立導出（IV-08）
+- 結果（2026-11-28）：Codex（`gpt-6.1-sol`、推論の強さ `medium`、ローカルの `codex:codex-rescue`）が `verification/independent/IV-08/` に導出資料を作った。Claude Code は中身を読んでいない（照合 P2-B3 まで）。受け取った疑義の要約：開始時の力の扱いによる収束次数の低下、終わりの仕事の積分と極値の求め方が未指定、受け付ける範囲の中での数値の安定性、終わりの理由の優先順位、面の境界、地面の警告、回転する壁の診断。いずれも P2-B2 で 05 に明確化した（下の P2-B2 の結果）。Codex は指定外の見出し・パラメータの行を表示したことを冒頭に申告し、導出の根拠から除いた。
+### [x] P2-B2 Core の接触力モデル・積分・出力と VER（依存：P2-A2。B1 と並行可）
+- 結果（2026-11-28）：
+  - Core：`contact/compliant.ts`（`solveCompliantContact`、`ContactResult`・`ContactHistory`）。`simulateKick` に `contactModel`（省略は `impulse`）と `contactMaxTime`、P-30〜P-33（`ParameterSet`）、範囲（`ranges.ts`）、エラー `contact-off-face`・`contact-did-not-end`、警告 `ground-push`。`impact` は `ImpactResult | null`、`contact` を追加。軌道の時刻は $t_c$ から。外部依存なし。
+  - Lab：型の変更に合わせた最小の変更だけ（既定のパラメータに P-30〜P-33、結果パネルは `impact` が null なら衝突診断を出さない、警告の表示名、JSON の `impact` を null 可に）。接触の表示・選択・JSON の `contact` は P2-D1。
+  - テスト：`test/contact/compliant.test.ts`（VER-K01〜K12、24 件）、`test/pipeline/simulate-kick.test.ts` に K13・K14 と入口の検証（4 件）。既存のテストは期待値を変えずに合格（`impact!` などの型の対応だけ）。`npm run check` 合格（505 件）。
+  - 仕様の訂正・明確化（05 §6.14、承認後に実装で見つけたもの）：(1) 接触の間は $\delta$ の符号によらず $F_n = \max(F_n^{\text{raw}}, 0)$（承認時の「$\delta \le 0$ なら 0」では時刻 0 の減衰の力が 0 になり収束が 1 次に落ちる）、(2) 減衰の仕事は $\int(-F_n u_n)dt - \tfrac12 k\delta(t_c)^2$ として積分（実装の誤りを K05 で見つけた）、(3) 終わりの理由の優先順位、面の判定はサンプルの時刻で境界を含む、地面の警告はサンプルの時刻、$\delta_{\max}$・力の最大値はサンプルの最大値、範囲は数値の安定性を保証しない。04 の段階 API の名前を `solveCompliantContact` にした（`solveContact` は既存の名前と重なる）。06 の VER-K08 を「並進はどの $k$ でも一致、回転は $k \to \infty$ で」に明確化（トルクの腕が $R - \delta$）。
+  - 記録：06 §4.6 の「VER-K の記録」。計算時間は接触 1 回 約 40 ms（開発機の Node）。
+  - 照合（P2-B3）の前なので、`verification/independent/` は読んでいない。
 ### [ ] P2-B3 IV-08 の照合と差異の解決（依存：B1・B2）
 ### [ ] P2-B4 VAL-06〜08（2a）
 

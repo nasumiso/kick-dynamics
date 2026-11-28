@@ -22,14 +22,14 @@ function run(state: KickState, settings: SimulationSettings) {
 describe('AC-11 force terms on and off', () => {
   it('matches the vacuum parabola when drag, Magnus force and spin decay are all off', () => {
     const { impact, metrics, trajectory } = run(kick, allOff);
-    const [vx, vy, vz] = impact.ballAfter.linearVelocity;
+    const [vx, vy, vz] = impact!.ballAfter.linearVelocity;
     expect(vy).toBeGreaterThan(0);
     const flightTime = (2 * vy) / g;
     const contact = trajectory.events.find((e) => e.type === 'ground-contact')!;
     expect(contact.time).toBeGreaterThanOrEqual(flightTime - 1e-12);
     expect(contact.time).toBeLessThanOrEqual(flightTime + 1e-9 + 1e-12); // δ_t（TOL-C、仮置き）
     expect(Math.abs(metrics.carry! - Math.hypot(vx, vz) * flightTime)).toBeLessThanOrEqual(Math.hypot(vx, vz) * 1e-9 + 1e-9);
-    expect(Math.abs(metrics.maxHeight - (impact.ballAfter.position[1] + (vy * vy) / (2 * g)))).toBeLessThanOrEqual(1e-9);
+    expect(Math.abs(metrics.maxHeight - (impact!.ballAfter.position[1] + (vy * vy) / (2 * g)))).toBeLessThanOrEqual(1e-9);
   });
 
   it('changes the trajectory when only drag or only the Magnus force is on', () => {

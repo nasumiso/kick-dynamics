@@ -205,15 +205,16 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **警告**：`warnings` は衝突の警告（`ImpactWarning`）を `{ stage: 'impact', code }` として並べたもの。
   - **`computeMetrics`**：軌道のサンプル 0 から打ち出しの値を求める。P-27 が未決定ならスピン成分を `null` とする。
 - 有限時間の点接触（Phase 2a、05 §6.14、P2-A2 で決定、2026-11-26。名前と細部は P2-B2 で決める）：
-  - **選び方**：`SimulationSettings` に `contactModel: 'impulse' | 'compliant'` と、`compliant` のときの接触の最大時間 `contactMaxTime`（$T_c$、05 §10.3）を加える。足のモデル（`KickInput.footModel`）はそのまま使う。Lab の既定は Phase 2 の締め（P2-D2）まで `impulse`。
+  - **選び方**：`SimulationSettings` に `contactModel?: 'impulse' | 'compliant'`（省略は `impulse`）と、`compliant` のときの接触の最大時間 `contactMaxTime`（$T_c$、05 §10.3）を加える。足のモデル（`KickInput.footModel`）はそのまま使う。Lab の既定は Phase 2 の締め（P2-D2）まで `impulse`。
   - **パラメータ**：`ParameterSet` に P-30（$\Delta P$）・P-31（$c$）・P-32（$v_s$）・P-33（$\Delta t_c$）を加える。`compliant` では P-07（$e$）を要求しない。範囲は 05 §10.3。
-  - **段階 API**：`solveContact(setup: ImpactSetup, params: CompliantContactParameters, model: FootModel): SimResult<ContactResult>`。入力は瞬間衝突と同じ衝突直前状態（`buildImpactSetup`）。
-  - **`ContactResult`**：`duration`（$t_c$）、`endReason`（`'force-zero' | 'separation'`）、`maxApproach` と時刻、`peakNormalForce` と時刻、`impulse`、`effectiveRestitution`（$e^{*}$）、`ballAfter`・`footAfter`、`diagnostics`（05 §6.14.7 のエネルギーの収支）、`warnings`（`ground-push`）、`history`。
+  - **段階 API**：`solveCompliantContact(setup: ImpactSetup, params: CompliantContactParameters, model: FootModel): SimResult<ContactResult>`（`packages/physics-core/src/contact/compliant.ts`。案の名前 `solveContact` は瞬間衝突の共通ソルバーと重なるため変えた、P2-B2）。入力は瞬間衝突と同じ衝突直前状態（`buildImpactSetup`）。
+  - **`ContactResult`**：`duration`（$t_c$）、`endReason`（`'force-zero' | 'separation'`）、`maxApproach` と時刻、`peakNormalForce` と時刻、`impulse`、`effectiveRestitution`（$e^{*}$）、`ballAfter`・`footAfter`、`energy`（05 §6.14.7 のエネルギーの収支。無限質量の足で $\boldsymbol\omega_A \ne \mathbf 0$ なら null）、`minVerticalForce`、`warnings`（`ground-push`）、`history`。
   - **`ContactHistory`**（配列の構造体、`Float64Array`。`Trajectory` と同じ考え方）：`time`、`normalForce`、`tangentialForce`（3N）、`approach`（$\delta$）、`contactPoint`（3N）、ボールと足の位置・速度・姿勢・角速度。サンプルは各 $\Delta t_c$ と終わりの時刻。
   - **`KickSimulationResult`**：`contactModel` と `contact: ContactResult | null` を加え、`impact` は `ImpactResult | null` にする（`compliant` では null）。`trajectory` の時刻は $t_c$ から始まる（VER-K14）。測定値は接触の終わりの状態から求める（05 §9）。
   - **エラー**：`SimErrorCode` に `contact-off-face`・`contact-did-not-end` を加える（05 §6.14.5・§6.14.6）。
-  - **結果の JSON**（ADR-0006）：`contactModel`・`contact`（`history` を数値の配列にしたもの）を加え、`schemaVersion` を 2 に上げる。
-  - **計算量**：$\Delta t_c = 10^{-6}$ s で接触 約 8 ms は約 8000 ステップ。NFR-08 の範囲に収まるかは P2-B2 で計測する（OQ-18）。
+  - **結果の JSON**（ADR-0006）：`contactModel`・`contact`（`history` を数値の配列にしたもの）を加え、`schemaVersion` を 2 に上げる（P2-D1。P2-B2 では `impact` を null にできる型の変更だけ）。
+  - **接触中の重力**：飛翔の重力の ON/OFF（`forces.gravity`）に従う。
+  - **計算量**：$\Delta t_c = 10^{-6}$ s で接触 約 8 ms は約 8000 ステップ。P2-B2 の計測（2026-11-28、開発機の Node、vitest の中）で、偏心・摩擦ありの接触 1 回が約 40 ms。飛翔と合わせて NFR-08（100 ms）の中だが余裕は小さい。ブラウザでの計測は P2-D1（OQ-18）。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
 

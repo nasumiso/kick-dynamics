@@ -51,6 +51,18 @@ export const ACCEPTED_RANGES = {
   maxTime: { min: 0, max: 120, minExclusive: true },
   /** ステップ数 maxTime / Δt */
   stepCount: { min: 0, max: 1e6 },
+  /** ΔP Pa（P-30） */
+  ballGaugePressure: { min: 1e4, max: 3e5 },
+  /** c N·s/m（P-31） */
+  ballDamping: { min: 0, max: 1e3 },
+  /** v_s m/s（P-32） */
+  frictionRegularizationSpeed: { min: 1e-4, max: 10 },
+  /** Δt_c s（P-33） */
+  contactTimeStep: { min: 1e-8, max: 1e-3 },
+  /** 接触の最大時間 T_c s */
+  contactMaxTime: { min: 0, max: 1, minExclusive: true },
+  /** 接触のステップ数 T_c / Δt_c */
+  contactStepCount: { min: 0, max: 1e7 },
 } as const satisfies Record<string, AcceptedRange>;
 
 /** 有限で、範囲に含まれるか。 */

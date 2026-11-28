@@ -73,6 +73,25 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
     id: 'P-29', symbol: 'ℓ_s', unit: 'm', value: 0.01, confidence: 'provisional',
     source: '出典なし。接地面の半径 約 1.5 cm、圧力一様の (2/3)a の目安（05 §10.2）。OQ-09',
   },
+  // 有限時間の点接触（05 §6.14）だけで使う。Lab の既定の接触モデルは瞬間衝突（Phase 2 の締めまで、ADR-0011）。
+  ballGaugePressure: {
+    id: 'P-30', symbol: 'ΔP', unit: 'Pa', value: 88260, confidence: 'literature',
+    source: 'Shinkai ら ISBS 2008（research の L-01）の試験のボールの内圧 900 g/cm² をゲージ圧とみなした値。k = 2πRΔP は L-11（係数は L-13 と食い違い、理論上未解決）（05 §10.2）',
+    applicability: '5 号球。規則の範囲は 0.6〜1.1 bar（L-11 の表、規則そのものは未確認）',
+  },
+  ballDamping: {
+    id: 'P-31', symbol: 'c', unit: 'N·s/m', value: 25.5, confidence: 'literature',
+    source: 'L-11 の落下試験（硬い面、0〜10 m/s）の e = 0.79 から、05 §6.14.8 の 1 次元の式で換算（05 §10.2）',
+    applicability: 'キックの速さで同じかは未確認',
+  },
+  frictionRegularizationSpeed: {
+    id: 'P-32', symbol: 'v_s', unit: 'm/s', value: 0.1, confidence: 'provisional',
+    source: '数値上の値で、物理的な根拠はない（05 §10.2）。VER-K10 の収束試験で見直す',
+  },
+  contactTimeStep: {
+    id: 'P-33', symbol: 'Δt_c', unit: 's', value: 1e-6, confidence: 'provisional',
+    source: '暫定の候補（05 §10.2）。VER-K10 の収束試験で決める（OQ-12）',
+  },
 };
 
 /** 表示用のパラメータの意味（05 §10.2 の「意味」列）。 */
@@ -84,4 +103,5 @@ export const PARAMETER_MEANINGS: Record<ParameterId, string> = {
   'P-19': '転がり移行・停止の閾値', 'P-20': '風速', 'P-21': 'マグヌス力の縮退判定の閾値', 'P-22': '空力トルク係数',
   'P-23': 'ゼロ速度の判定閾値', 'P-24': '無回転の判定閾値', 'P-25': '接線速度がほぼ 0 とみなす閾値',
   'P-26': 'φ の基準軸を切り替える閾値', 'P-27': 'スピン成分を定義不能とする閾値', 'P-28': '衝突診断の警告の判定幅', 'P-29': '接地面のねじり摩擦の有効長さ',
+  'P-30': 'ボールの内圧（ゲージ圧）', 'P-31': 'ボールの減衰係数', 'P-32': '摩擦の正則化の速さ', 'P-33': '接触の時間刻み',
 };

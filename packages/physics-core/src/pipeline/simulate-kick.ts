@@ -2,7 +2,8 @@
 //
 // ParameterSet の値から各段階のパラメータを組み立て、入力・物性値・設定を入口でまとめて検証してから、
 // buildImpactSetup → solveImpact → simulateFlight → computeMetrics の順に呼ぶ。
-// - 時刻 0 が衝突の瞬間で、軌道のサンプル 0 は衝突直後のボールの状態（solveImpact の ballAfter）。
+// - 時刻 0 が衝突の瞬間（有限時間の接触では接触の開始）。軌道のサンプル 0 は衝突直後のボールの状態（solveImpact の ballAfter）。
+//   有限時間の接触（05 §6.14）では、接触の終わりのボールの状態で、軌道の時刻は t_c から始まる（VER-K14）。
 // - 空力係数は ParameterSet の値（P-12・P-22 は定数、P-13 は定数か S の折れ線、05 §7.4）を使う。関数の係数は、
 //   境界にコールバックを置かない方針（04 §9）のため、この API では扱わない（段階 API の simulateFlight では使える）。
 // - Core は既定値を持たない。計算に使うパラメータの値が未決定（null）なら、その ID をまとめて invalid-parameter で返す。
@@ -10,6 +11,7 @@ import { boxInertia } from '../bodies/dynamics';
 import type { BallParams, FootParams } from '../bodies/types';
 import { buildImpactSetup } from '../contact/setup';
 import { solveImpact } from '../contact/solver';
+import { solveCompliantContact, type ContactResult, type ContactWarning } from '../contact/compliant';
 import type { ImpactResult, ImpactWarning, KickInput } from '../contact/types';
 import { simulateFlight, type Trajectory } from '../flight/trajectory';
 import type { FlightEnvironment, FlightForceSettings, FlightSimulationSettings, GroundContactHandler } from '../flight/types';
@@ -51,16 +53,22 @@ export interface SimulationSettings {
     readonly spinDecay: SpinDecaySelection;
   };
   readonly ground: GroundMode;
+  /** 足–ボールの接触のモデル（省略時は 'impulse'）。'compliant' は有限時間の点接触（05 §6.14） */
+  readonly contactModel?: ContactModel;
+  /** T_c：有限時間の接触の最大時間 s（05 §6.14.5・§10.3）。'compliant' のときに要求する */
+  readonly contactMaxTime?: number;
 }
+
+/** 足–ボールの接触のモデル。'impulse' は瞬間衝突（05 §6.1〜6.13）、'compliant' は有限時間の点接触（05 §6.14）。 */
+export type ContactModel = 'impulse' | 'compliant';
 
 /** 測定値（05 §9）。 */
 export type KickMetrics = FlightMetrics;
 
 /** 結果に添える警告。補正はせず、結果とともに返す。 */
-export interface KickWarning {
-  readonly stage: 'impact';
-  readonly code: ImpactWarning;
-}
+export type KickWarning =
+  | { readonly stage: 'impact'; readonly code: ImpactWarning }
+  | { readonly stage: 'contact'; readonly code: ContactWarning };
 
 export interface KickSimulationResult {
   readonly modelVersion: string;
@@ -68,7 +76,11 @@ export interface KickSimulationResult {
   /** 値とメタデータ（単位・出典・確からしさ）をそのまま含める（05 §10） */
   readonly parameters: ParameterSet;
   readonly settings: SimulationSettings;
-  readonly impact: ImpactResult;
+  readonly contactModel: ContactModel;
+  /** 瞬間衝突の結果（'compliant' では null） */
+  readonly impact: ImpactResult | null;
+  /** 有限時間の接触の結果（'impulse' では null） */
+  readonly contact: ContactResult | null;
   readonly trajectory: Trajectory;
   readonly metrics: KickMetrics;
   readonly warnings: readonly KickWarning[];
@@ -97,7 +109,10 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
     // 接触幾何（足の配置）には P-06 だけを使う。P-04・P-05 は有限質量の足の衝突だけに使う（PR #12 のレビュー）。
     p.footDimensions,
     ...(input.footModel === 'finite-mass' ? [p.footMass, p.footInertiaBody] : []),
-    p.restitution, p.friction, p.gravity, p.timeStep, p.wind,
+    ...(contactModelOf(settings) === 'impulse'
+      ? [p.restitution]
+      : [p.ballGaugePressure, p.ballDamping, p.frictionRegularizationSpeed, p.contactTimeStep]),
+    p.friction, p.gravity, p.timeStep, p.wind,
     p.tangentialSpeedThreshold, p.rollReferenceThreshold, p.diagnosticRelativeTolerance,
   ];
   // 縮退判定の閾値は、対応する力項を使うときだけ要求する（PR #12 のレビュー）。
@@ -114,6 +129,10 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
   if (f.spinDecay === 'torque-coefficient') entries.push(p.torqueCoefficient, p.zeroSpinThreshold);
   if (settings.ground === 'bounce-and-roll') entries.push(p.groundRestitution, p.groundFriction, p.rollingResistance, p.restThresholds, p.spinFrictionLength);
   return entries;
+}
+
+function contactModelOf(settings: SimulationSettings): ContactModel {
+  return settings.contactModel ?? 'impulse';
 }
 
 /** P-12・P-13 の値が (Re, S) の表か。 */
@@ -174,7 +193,6 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
     { name: 'ball radius', value: v(p.ballRadius), range: r.ballRadius, code: 'invalid-parameter', id: 'P-02' },
     { name: 'ball inertia coefficient κ', value: v(p.ballInertiaCoefficient), range: r.ballInertiaCoefficient, code: 'invalid-parameter', id: 'P-03' },
     ...dims.map((value, i): RangeCheck => ({ name: `foot dimension L_${'xyz'[i]}`, value, range: r.footDimension, code: 'invalid-parameter', id: 'P-06' })),
-    { name: 'restitution e', value: v(p.restitution), range: r.restitution, code: 'invalid-parameter', id: 'P-07' },
     { name: 'friction μ', value: v(p.friction), range: r.friction, code: 'invalid-parameter', id: 'P-08' },
     { name: 'gravity g', value: v(p.gravity), range: r.gravity, code: 'invalid-parameter', id: 'P-09' },
     { name: 'wind speed |w|', value: length(v(p.wind)), range: r.windSpeed, code: 'invalid-parameter', id: 'P-20' },
@@ -182,6 +200,19 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
     { name: 'max time', value: settings.maxTime, range: r.maxTime, code: 'invalid-setting' },
     { name: 'step count maxTime / Δt', value: settings.maxTime / dt, range: r.stepCount, code: 'invalid-setting' },
   ];
+  if (contactModelOf(settings) === 'impulse') {
+    checks.push({ name: 'restitution e', value: v(p.restitution), range: r.restitution, code: 'invalid-parameter', id: 'P-07' });
+  } else {
+    const maxTime = settings.contactMaxTime ?? Number.NaN;
+    checks.push(
+      { name: 'ball gauge pressure ΔP', value: v(p.ballGaugePressure), range: r.ballGaugePressure, code: 'invalid-parameter', id: 'P-30' },
+      { name: 'ball damping c', value: v(p.ballDamping), range: r.ballDamping, code: 'invalid-parameter', id: 'P-31' },
+      { name: 'friction regularization speed v_s', value: v(p.frictionRegularizationSpeed), range: r.frictionRegularizationSpeed, code: 'invalid-parameter', id: 'P-32' },
+      { name: 'contact time step Δt_c', value: v(p.contactTimeStep), range: r.contactTimeStep, code: 'invalid-parameter', id: 'P-33' },
+      { name: 'contact max time T_c', value: maxTime, range: r.contactMaxTime, code: 'invalid-setting' },
+      { name: 'contact step count T_c / Δt_c', value: maxTime / v(p.contactTimeStep), range: r.contactStepCount, code: 'invalid-setting' },
+    );
+  }
   const f = settings.forces;
   if (usesAero(settings)) {
     checks.push({ name: 'air density ρ', value: v(p.airDensity), range: r.airDensity, code: 'invalid-parameter', id: 'P-10' });
@@ -258,17 +289,39 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
 
   const setup = buildImpactSetup(input, { ball, foot, rollReferenceThreshold: v(p.rollReferenceThreshold) });
   if (!setup.ok) return setup;
-  const impact = solveImpact(
-    setup.value,
-    {
-      ball, foot, restitution: v(p.restitution), friction: v(p.friction),
-      tangentialSpeedThreshold: v(p.tangentialSpeedThreshold), diagnosticRelativeTolerance: v(p.diagnosticRelativeTolerance),
-    },
-    input.footModel,
-  );
-  if (!impact.ok) return impact;
-
   const gravity = v(p.gravity);
+  const contactModel = contactModelOf(settings);
+  let impact: ImpactResult | null = null;
+  let contact: ContactResult | null = null;
+  if (contactModel === 'impulse') {
+    const solved = solveImpact(
+      setup.value,
+      {
+        ball, foot, restitution: v(p.restitution), friction: v(p.friction),
+        tangentialSpeedThreshold: v(p.tangentialSpeedThreshold), diagnosticRelativeTolerance: v(p.diagnosticRelativeTolerance),
+      },
+      input.footModel,
+    );
+    if (!solved.ok) return solved;
+    impact = solved.value;
+  } else {
+    // 接触中の重力は、飛翔の重力の ON/OFF に従う（05 §6.14.1 の仮定 4 は ON の場合）。
+    const solved = solveCompliantContact(
+      setup.value,
+      {
+        ball, foot, gaugePressure: v(p.ballGaugePressure), damping: v(p.ballDamping), friction: v(p.friction),
+        regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
+        gravity: settings.forces.gravity ? gravity : 0,
+        maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
+      },
+      input.footModel,
+    );
+    if (!solved.ok) return solved;
+    contact = solved.value;
+  }
+  const ballAfter = impact !== null ? impact.ballAfter : contact!.ballAfter;
+  const launchTime = contact !== null ? contact.duration : 0;
+
   const environment: FlightEnvironment = {
     gravity,
     airDensity: p.airDensity.value ?? 0,
@@ -304,25 +357,40 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     if (!handler.ok) return handler;
     onGround = handler.value;
   }
-  const trajectory = simulateFlight(impact.value.ballAfter, ball, environment, flightSettings, onGround);
-  if (!trajectory.ok) return trajectory;
+  const flight = simulateFlight(ballAfter, ball, environment, flightSettings, onGround);
+  if (!flight.ok) return flight;
+  const trajectory = launchTime === 0 ? flight.value : shiftTrajectory(flight.value, launchTime);
 
+  const warnings: KickWarning[] = impact !== null
+    ? impact.diagnostics.warnings.map((code) => ({ stage: 'impact', code }))
+    : contact!.warnings.map((code) => ({ stage: 'contact', code }));
   return ok({
     modelVersion: MODEL_VERSION,
     input,
     parameters,
     settings,
-    impact: impact.value,
-    trajectory: trajectory.value,
-    metrics: computeMetrics(impact.value, trajectory.value, parameters),
-    warnings: impact.value.diagnostics.warnings.map((code) => ({ stage: 'impact', code })),
+    contactModel,
+    impact,
+    contact,
+    trajectory,
+    metrics: computeMetrics(impact, trajectory, parameters),
+    warnings,
   });
+}
+
+/** 軌道の時刻（サンプルとイベント）を t0 だけずらす（有限時間の接触で、飛翔が t_c から始まるため。VER-K14）。 */
+function shiftTrajectory(trajectory: Trajectory, t0: number): Trajectory {
+  return {
+    ...trajectory,
+    time: trajectory.time.map((t) => t + t0),
+    events: trajectory.events.map((e) => ({ ...e, time: e.time + t0 })),
+  };
 }
 
 /**
  * 測定値（05 §9、04 §6 の computeMetrics）。軌道のサンプル 0 は impact.ballAfter（VER-S02）なので、
  * 打ち出しの値は軌道から求める。P-27 が未決定ならスピン成分は定義不能（null）として扱う。
  */
-export function computeMetrics(_impact: ImpactResult, trajectory: Trajectory, parameters: ParameterSet): KickMetrics {
+export function computeMetrics(_impact: ImpactResult | null, trajectory: Trajectory, parameters: ParameterSet): KickMetrics {
   return computeFlightMetrics(trajectory, { verticalLaunchThreshold: parameters.verticalLaunchThreshold.value ?? Number.POSITIVE_INFINITY });
 }

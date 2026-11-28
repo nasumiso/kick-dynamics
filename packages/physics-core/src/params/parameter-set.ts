@@ -23,7 +23,8 @@ export type ParameterId =
   | 'P-01' | 'P-02' | 'P-03' | 'P-04' | 'P-05' | 'P-06' | 'P-07' | 'P-08'
   | 'P-09' | 'P-10' | 'P-11' | 'P-12' | 'P-13' | 'P-14' | 'P-15' | 'P-16'
   | 'P-17' | 'P-18' | 'P-19' | 'P-20' | 'P-21' | 'P-22' | 'P-23' | 'P-24'
-  | 'P-25' | 'P-26' | 'P-27' | 'P-28' | 'P-29';
+  | 'P-25' | 'P-26' | 'P-27' | 'P-28' | 'P-29'
+  | 'P-30' | 'P-31' | 'P-32' | 'P-33';
 
 export interface ParameterEntry<T> {
   readonly id: ParameterId;
@@ -83,4 +84,9 @@ export interface ParameterSet {
   readonly verticalLaunchThreshold: ParameterEntry<number>; // P-27
   readonly diagnosticRelativeTolerance: ParameterEntry<number>; // P-28
   readonly spinFrictionLength: ParameterEntry<number>; // P-29
+  // 有限時間の点接触（05 §6.14）だけで使う
+  readonly ballGaugePressure: ParameterEntry<number>; // P-30
+  readonly ballDamping: ParameterEntry<number>; // P-31
+  readonly frictionRegularizationSpeed: ParameterEntry<number>; // P-32
+  readonly contactTimeStep: ParameterEntry<number>; // P-33
 }

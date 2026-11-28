@@ -20,7 +20,8 @@ export interface ResultFile {
   readonly parameters: ParameterSet;
   readonly settings: SimulationSettings;
   readonly result: {
-    readonly impact: ImpactResult;
+    /** 瞬間衝突の結果（有限時間の接触では null。接触の結果の出力は P2-D1 で加える） */
+    readonly impact: ImpactResult | null;
     readonly metrics: KickMetrics;
     readonly warnings: readonly KickWarning[];
     readonly trajectory: {

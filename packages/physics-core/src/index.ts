@@ -47,13 +47,17 @@ export type { GroundParameters } from './ground/bounce';
 export { advanceRolling, constrainToGround, isStopped, rollingContactVelocity } from './ground/rolling';
 export type { RollingParameters } from './ground/rolling';
 export { buildImpactSetup, footAxes } from './contact/setup';
+export { solveCompliantContact } from './contact/compliant';
+export type {
+  CompliantContactParameters, ContactEndReason, ContactEnergyBalance, ContactHistory, ContactResult, ContactWarning,
+} from './contact/compliant';
 
 export { computeFlightMetrics, spinComponents } from './metrics/flight-metrics';
 export type { FlightMetrics, MetricsSettings, SpinComponents } from './metrics/flight-metrics';
 
 export { computeMetrics, simulateKick } from './pipeline/simulate-kick';
 export type {
-  GroundMode, KickMetrics, KickSimulationResult, KickWarning, SimulationSettings, SpinDecaySelection,
+  ContactModel, GroundMode, KickMetrics, KickSimulationResult, KickWarning, SimulationSettings, SpinDecaySelection,
 } from './pipeline/simulate-kick';
 export { ACCEPTED_RANGES } from './pipeline/ranges';
 export type { AcceptedRange } from './pipeline/ranges';
