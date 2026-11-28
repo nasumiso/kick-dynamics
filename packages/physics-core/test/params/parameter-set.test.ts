@@ -56,12 +56,23 @@ const phase1Table: ParameterSet = {
   ballDamping: undetermined('P-31', 'c', 'N·s/m', '05 §6.14'),
   frictionRegularizationSpeed: undetermined('P-32', 'v_s', 'm/s', '05 §6.14'),
   contactTimeStep: undetermined('P-33', 'Δt_c', 's', '05 §6.14'),
+  shankMass: undetermined('P-34', 'm_S', 'kg', '05 §6.15'),
+  shankLength: undetermined('P-35', 'l_S', 'm', '05 §6.15'),
+  shankCenterOfMassRatio: undetermined('P-36', 'λ_S', '—', '05 §6.15'),
+  shankGyrationRatios: undetermined('P-37', 'ρ', '—', '05 §6.15'),
+  ankleInFoot: undetermined('P-38', 'r_AJ', 'm', '05 §6.15'),
+  anklePlantarflexion: undetermined('P-39', 'θ_p', 'rad', '05 §6.15'),
+  ankleRotationalStiffness: undetermined('P-40', 'k_θ', 'N·m/rad', '05 §6.15'),
+  ankleRotationalDamping: undetermined('P-41', 'c_θ', 'N·m·s/rad', '05 §6.15'),
+  jointPenaltyStiffness: undetermined('P-42', 'k_J', 'N/m', '05 §6.15'),
+  jointPenaltyDamping: undetermined('P-43', 'c_J', 'N·s/m', '05 §6.15'),
+  jointGapThreshold: undetermined('P-44', 'ε_J', 'm', '05 §6.15'),
 };
 
 describe('ParameterSet', () => {
   it('covers every parameter ID of 05 §10.2 exactly once', () => {
     const ids = Object.values(phase1Table).map((entry) => entry.id).sort();
-    const expected = Array.from({ length: 33 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
+    const expected = Array.from({ length: 44 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
     expect(ids).toEqual(expected);
   });
 

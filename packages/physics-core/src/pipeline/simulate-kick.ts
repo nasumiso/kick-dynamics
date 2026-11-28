@@ -11,7 +11,7 @@ import { boxInertia } from '../bodies/dynamics';
 import type { BallParams, FootParams } from '../bodies/types';
 import { buildImpactSetup } from '../contact/setup';
 import { solveImpact } from '../contact/solver';
-import { solveCompliantContact, type ContactResult, type ContactWarning } from '../contact/compliant';
+import { solveCompliantContact, type ContactResult, type ContactWarning, type LegParameters } from '../contact/compliant';
 import type { ImpactResult, ImpactWarning, KickInput } from '../contact/types';
 import { simulateFlight, type Trajectory } from '../flight/trajectory';
 import type { FlightEnvironment, FlightForceSettings, FlightSimulationSettings, GroundContactHandler } from '../flight/types';
@@ -57,7 +57,12 @@ export interface SimulationSettings {
   readonly contactModel?: ContactModel;
   /** T_c：有限時間の接触の最大時間 s（05 §6.14.5・§10.3）。'compliant' のときに要求する */
   readonly contactMaxTime?: number;
+  /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant' と有限質量の足のときだけ */
+  readonly legModel?: LegModelSelection;
 }
+
+/** 脚のモデルの選び方（05 §6.15）。'free-knee' は膝が自由、'driven-knee' は膝の点を一定の速度で動かす（比較用）。 */
+export type LegModelSelection = 'none' | 'free-knee' | 'driven-knee';
 
 /** 足–ボールの接触のモデル。'impulse' は瞬間衝突（05 §6.1〜6.13）、'compliant' は有限時間の点接触（05 §6.14）。 */
 export type ContactModel = 'impulse' | 'compliant';
@@ -112,6 +117,12 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
     ...(contactModelOf(settings) === 'impulse'
       ? [p.restitution]
       : [p.ballGaugePressure, p.ballDamping, p.frictionRegularizationSpeed, p.contactTimeStep]),
+    ...(legModelOf(settings) === 'none'
+      ? []
+      : [
+        p.shankMass, p.shankLength, p.shankCenterOfMassRatio, p.shankGyrationRatios, p.ankleInFoot, p.anklePlantarflexion,
+        p.ankleRotationalStiffness, p.ankleRotationalDamping, p.jointPenaltyStiffness, p.jointPenaltyDamping, p.jointGapThreshold,
+      ]),
     p.friction, p.gravity, p.timeStep, p.wind,
     p.tangentialSpeedThreshold, p.rollReferenceThreshold, p.diagnosticRelativeTolerance,
   ];
@@ -133,6 +144,10 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
 
 function contactModelOf(settings: SimulationSettings): ContactModel {
   return settings.contactModel ?? 'impulse';
+}
+
+function legModelOf(settings: SimulationSettings): LegModelSelection {
+  return settings.legModel ?? 'none';
 }
 
 /** P-12・P-13 の値が (Re, S) の表か。 */
@@ -213,6 +228,21 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
       { name: 'contact step count T_c / Δt_c', value: maxTime / v(p.contactTimeStep), range: r.contactStepCount, code: 'invalid-setting' },
     );
   }
+  if (legModelOf(settings) !== 'none') {
+    checks.push(
+      { name: 'shank mass m_S', value: v(p.shankMass), range: r.shankMass, code: 'invalid-parameter', id: 'P-34' },
+      { name: 'shank length l_S', value: v(p.shankLength), range: r.shankLength, code: 'invalid-parameter', id: 'P-35' },
+      { name: 'shank center of mass λ_S', value: v(p.shankCenterOfMassRatio), range: r.shankCenterOfMassRatio, code: 'invalid-parameter', id: 'P-36' },
+      ...v(p.shankGyrationRatios).map((value, i): RangeCheck => ({ name: `shank gyration ratio ρ_${'xyz'[i]}`, value, range: r.shankGyrationRatio, code: 'invalid-parameter', id: 'P-37' })),
+      ...v(p.ankleInFoot).map((value, i): RangeCheck => ({ name: `ankle position ${'xyz'[i]}`, value, range: r.ankleInFootComponent, code: 'invalid-parameter', id: 'P-38' })),
+      { name: 'ankle plantarflexion θ_p', value: v(p.anklePlantarflexion), range: r.anklePlantarflexion, code: 'invalid-parameter', id: 'P-39' },
+      { name: 'ankle rotational stiffness k_θ', value: v(p.ankleRotationalStiffness), range: r.ankleRotationalStiffness, code: 'invalid-parameter', id: 'P-40' },
+      { name: 'ankle rotational damping c_θ', value: v(p.ankleRotationalDamping), range: r.ankleRotationalDamping, code: 'invalid-parameter', id: 'P-41' },
+      { name: 'joint penalty stiffness k_J', value: v(p.jointPenaltyStiffness), range: r.jointPenaltyStiffness, code: 'invalid-parameter', id: 'P-42' },
+      { name: 'joint penalty damping c_J', value: v(p.jointPenaltyDamping), range: r.jointPenaltyDamping, code: 'invalid-parameter', id: 'P-43' },
+      { name: 'joint gap threshold ε_J', value: v(p.jointGapThreshold), range: r.jointGapThreshold, code: 'invalid-parameter', id: 'P-44' },
+    );
+  }
   const f = settings.forces;
   if (usesAero(settings)) {
     checks.push({ name: 'air density ρ', value: v(p.airDensity), range: r.airDensity, code: 'invalid-parameter', id: 'P-10' });
@@ -256,6 +286,10 @@ function flightForces(parameters: ParameterSet, settings: SimulationSettings): F
 
 /** キック 1 回分を、衝突から終了条件まで一括で計算する（04 §6）。 */
 export function simulateKick(input: KickInput, parameters: ParameterSet, settings: SimulationSettings): SimResult<KickSimulationResult> {
+  // 脚のモデルは有限時間の接触・有限質量の足とだけ組み合わせる（05 §6.15.1、04 §6）
+  if (legModelOf(settings) !== 'none' && (contactModelOf(settings) !== 'compliant' || input.footModel !== 'finite-mass')) {
+    return fail('invalid-setting', `the leg model '${legModelOf(settings)}' requires contactModel 'compliant' and the finite-mass foot`);
+  }
   const missing = requiredEntries(parameters, input, settings).filter((e) => e.value === null).map((e) => e.id);
   if (missing.length > 0) {
     return fail('invalid-parameter', `parameters used by this simulation are undetermined: ${missing.join(', ')}`, { missing });
@@ -313,6 +347,7 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
         regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
         gravity: settings.forces.gravity ? gravity : 0,
         maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
+        ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
       },
       input.footModel,
     );
@@ -376,6 +411,28 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     metrics: computeMetrics(impact, trajectory, parameters),
     warnings,
   });
+}
+
+/** 脚のモデルの係数（05 §6.15.2、P-34〜P-44）。下腿の慣性は m_S l_S² diag(ρ²)。 */
+function legParameters(p: ParameterSet, selection: LegModelSelection): LegParameters {
+  const mass = v(p.shankMass);
+  const length = v(p.shankLength);
+  const [rx, ry, rz] = v(p.shankGyrationRatios);
+  const scaleInertia = mass * length * length;
+  return {
+    shank: {
+      mass, length, centerOfMassFromKnee: v(p.shankCenterOfMassRatio),
+      inertiaBody: [scaleInertia * rx * rx, 0, 0, 0, scaleInertia * ry * ry, 0, 0, 0, scaleInertia * rz * rz],
+    },
+    ankleInFoot: v(p.ankleInFoot),
+    plantarflexion: v(p.anklePlantarflexion),
+    rotationalStiffness: v(p.ankleRotationalStiffness),
+    rotationalDamping: v(p.ankleRotationalDamping),
+    jointStiffness: v(p.jointPenaltyStiffness),
+    jointDamping: v(p.jointPenaltyDamping),
+    gapThreshold: v(p.jointGapThreshold),
+    knee: selection === 'driven-knee' ? 'driven' : 'free',
+  };
 }
 
 /** 軌道の時刻（サンプルとイベント）を t0 だけずらす（有限時間の接触で、飛翔が t_c から始まるため。VER-K14）。 */

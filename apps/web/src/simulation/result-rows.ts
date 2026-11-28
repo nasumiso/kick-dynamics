@@ -72,6 +72,8 @@ export const WARNING_LABELS: Record<ImpactWarning | ContactWarning, string> = {
   'ground-push': '接触力がボールを地面へ押す向きの成分を持った（地面の反力は計算していない、05 §6.14.6）',
   'energy-increase': '衝突で運動エネルギーが増えた（ΔT > 0）',
   'slip-reversal': '衝突後に滑りの向きが反転した',
+  'ankle-gap': '足首の並進の食い違いが閾値を超えた（ペナルティの拘束の誤差、05 §6.15.6）',
+  'ankle-large-rotation': '足首の回転のずれが 90° を超えた（05 §6.15.6）',
 };
 
 /**

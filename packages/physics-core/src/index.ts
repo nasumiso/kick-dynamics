@@ -50,6 +50,7 @@ export { buildImpactSetup, footAxes } from './contact/setup';
 export { solveCompliantContact } from './contact/compliant';
 export type {
   CompliantContactParameters, ContactEndReason, ContactEnergyBalance, ContactHistory, ContactResult, ContactWarning,
+  LegContactResult, LegEnergyBalance, LegHistory, LegParameters, ShankParams,
 } from './contact/compliant';
 
 export { computeFlightMetrics, spinComponents } from './metrics/flight-metrics';
@@ -57,7 +58,7 @@ export type { FlightMetrics, MetricsSettings, SpinComponents } from './metrics/f
 
 export { computeMetrics, simulateKick } from './pipeline/simulate-kick';
 export type {
-  ContactModel, GroundMode, KickMetrics, KickSimulationResult, KickWarning, SimulationSettings, SpinDecaySelection,
+  ContactModel, GroundMode, KickMetrics, KickSimulationResult, KickWarning, LegModelSelection, SimulationSettings, SpinDecaySelection,
 } from './pipeline/simulate-kick';
 export { ACCEPTED_RANGES } from './pipeline/ranges';
 export type { AcceptedRange } from './pipeline/ranges';

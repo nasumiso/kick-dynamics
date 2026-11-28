@@ -215,12 +215,12 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **結果の JSON**（ADR-0006）：`contactModel`・`contact`（`history` を数値の配列にしたもの）を加え、`schemaVersion` を 2 に上げる（P2-D1。P2-B2 では `impact` を null にできる型の変更だけ）。
   - **接触中の重力**：飛翔の重力の ON/OFF（`forces.gravity`）に従う。
   - **計算量**：$\Delta t_c = 10^{-6}$ s で接触 約 8 ms は約 8000 ステップ。P2-B2 の計測（2026-11-28、開発機の Node、vitest の中）で、偏心・摩擦ありの接触 1 回が約 40 ms。飛翔と合わせて NFR-08（100 ms）の中だが余裕は小さい。ブラウザでの計測は P2-D1（OQ-18）。
-- 脚のモデル（Phase 2b、05 §6.15。P2-C1 で決定、2026-11-28。名前と細部は P2-C3 で決める）：
+- 脚のモデル（Phase 2b、05 §6.15。P2-C1 で決定、2026-11-28。名前は P2-C3 で確定、2026-11-29）：
   - **選び方**：`SimulationSettings` に `legModel?: 'none' | 'free-knee' | 'driven-knee'`（省略は `none`）を加える。`none` 以外は `contactModel: 'compliant'` と有限質量の足（`footModel: 'finite-mass'`）のときだけ受け付け、それ以外は `invalid-setting`。下腿の入力は `KickInput` に加えない（既定の姿勢、05 §6.15.3、spec 005 §7 の 5）。
   - **パラメータ**：`ParameterSet` に P-34〜P-44 を加える。`legModel` が `none` なら要求しない。範囲は 05 §10.3。
-  - **段階 API**：`solveCompliantContact` に脚の設定（`leg?: LegParameters & { knee: 'free' | 'driven' }`）を加える案。脚なしの計算は変えない（VER-L13）。
-  - **`ContactResult`**：`leg: LegContactResult | null` を加える（脚なしでは null）。`LegContactResult`：`shankAfter`、`maxJointGap`、`maxAnkleRotation`、`ankleRotationAfter`（$\boldsymbol\theta_e$、下腿の物体座標）、エネルギーの収支の脚の項。
-  - **`ContactHistory`**：脚があるとき、`ankleForce`（3N）、`ankleTorque`（3N）、`ankleRotation`（3N）、`jointGap`（N）、下腿の位置・速度・姿勢・角速度、膝を動かす場合の `kneeForce`（3N）を加える（脚なしでは持たない）。
+  - **段階 API**：`CompliantContactParameters` に `leg?: LegParameters`（`shank: ShankParams`、`ankleInFoot`、`plantarflexion`、回転と並進のばね・減衰、`gapThreshold`、`knee: 'free' | 'driven'`）を加えた。下腿の慣性は一括計算で P-34・P-35・P-37 から $m_S l_S^2\,\mathrm{diag}(\rho^2)$ として作る。脚なしの計算は変えない（VER-L13）。
+  - **`ContactResult`**：`leg: LegContactResult | null` を加える（脚なしでは null）。`LegContactResult`：`shankAfter`、`maxJointGap`、`maxAnkleRotation`、`ankleRotationAfter`（$\boldsymbol\theta_e$、下腿の物体座標）、`energy`（`LegEnergyBalance`：足首の回転・並進のばねのエネルギー、足首の回転・並進の減衰の仕事、膝を動かす仕事）。`ContactEnergyBalance` の運動エネルギーと重力の仕事は、脚があるとき下腿を含む。
+  - **`ContactHistory`**：`leg: LegHistory | null`（脚なしでは null）。`LegHistory`：`ankleForce`（3N）、`ankleTorque`（3N）、`ankleRotation`（3N）、`jointGap`（N）、`kneeForce`（3N、膝が自由なら 0）、下腿の位置・速度・姿勢・角速度。
   - **警告**：`ContactWarning` に `ankle-gap`・`ankle-large-rotation` を加える（05 §6.15.6）。
   - **結果の JSON**：`contact.leg` と履歴の脚の列を加える。`schemaVersion` 2 の中に含める（P2-D1）。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。

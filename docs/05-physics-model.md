@@ -384,6 +384,7 @@ $m_{\text{eff},n}$ は本モデルの中で、接触点・法線・足の慣性�
 #### 6.15.4 足首・膝の力
 
 - **足首の並進（ペナルティ）**：食い違い $\mathbf g = \mathbf a_A - \mathbf a_S$（$\mathbf a_S = \mathbf x_S + R_S\mathbf r_{SJ}^{\text{body}}$）、その速度 $\dot{\mathbf g}$（2 点の速度の差）。足に $\mathbf F_J = -k_J\,\mathbf g - c_J\,\dot{\mathbf g}$ を $\mathbf a_A$ に、下腿に $-\mathbf F_J$ を $\mathbf a_S$ に働かせる（$k_J$・$c_J$ は P-42・P-43、数値上の値）。
+- **角運動量**：ばねの項 $-k_J\mathbf g$ は 2 つの作用点を結ぶ向きなので、全角運動量を変えない。減衰の項 $-c_J\dot{\mathbf g}$ は $\mathbf g$ と平行でなく、距離 $\lvert\mathbf g\rvert$ だけ離れた 2 点に働くので、全角運動量を $\int\mathbf g\times\mathbf F_J\,dt$ だけ変える（既定の値で相対 約 $5\times10^{-7}$。2026-11-29、P2-C3 の実装で確かめて明記）。拘束の誤差と同じ大きさの、ペナルティの近似による差。
 - **足首の回転**：足の相対姿勢 $q_{\text{rel}} = q_S^{-1}q_A$、既定の相対姿勢 $q_{\text{rel},0} = q_y(\theta_p)$、ずれ $q_e = q_{\text{rel}}\,q_{\text{rel},0}^{-1}$（下腿の物体座標の回転）。$q_e$ を $w \ge 0$ に符号をそろえ、回転ベクトル $\boldsymbol\theta_e$（$\lvert\boldsymbol\theta_e\rvert \le \pi$）にする。足にトルク $\boldsymbol\tau_J = -k_\theta\,R_S\boldsymbol\theta_e - c_\theta\,(\boldsymbol\omega_A - \boldsymbol\omega_S)$、下腿に $-\boldsymbol\tau_J$（$k_\theta$・$c_\theta$ は P-40・P-41）。回転のばねのエネルギーは $\tfrac12 k_\theta\lvert\boldsymbol\theta_e\rvert^2$（$\tfrac{d}{dt}\lvert\boldsymbol\theta_e\rvert = \hat{\boldsymbol\theta}_e\cdot R_S^{\mathsf T}(\boldsymbol\omega_A - \boldsymbol\omega_S)$ より、トルクはこのエネルギーの勾配）。$\boldsymbol\theta_e$ の $y_s$ 成分が底屈・背屈の向きのずれ。
 - **膝（動かす場合）**：$\mathbf g_K = \mathbf x_S + R_S\mathbf r_{SK}^{\text{body}} - \mathbf k(t)$、下腿の膝の点に $\mathbf F_K = -k_J\,\mathbf g_K - c_J\,\dot{\mathbf g}_K$（足首と同じ $k_J$・$c_J$）。回転は拘束しない。
 

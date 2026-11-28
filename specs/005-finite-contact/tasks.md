@@ -1,6 +1,6 @@
 # 005 Phase 2 タスク（案）
 
-> 状態：P2-S00・P2-A0〜P2-A2・P2-B1・P2-B4 完了（2026-11-28）。P2-C1 完了（2026-11-28）。次は P2-C2（IV-09 の独立導出）と P2-C3（実装）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
+> 状態：P2-S00・P2-A0〜P2-A2・P2-B1・P2-B4 完了（2026-11-28）。P2-C1・P2-C3 完了（2026-11-29）。P2-C2（IV-09 の独立導出）は Codex が作業中。次は P2-C4（照合）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
 > 使い方は [001 の tasks.md](../001-kick-prototype/tasks.md) の「使い方」と同じ。
 
 ## P2-A 着手前の決定と仕様
@@ -71,7 +71,14 @@
 - 経過（2026-11-28）：案を書いた。05 §6.15（仮定・下腿・初期状態・足首と膝の力・運動方程式・エラーと警告・出力・極限）、§10.2 の P-34〜P-44、§10.3 の範囲。06 §4.7 の VER-L01〜L13 と §9.4 の IV-09。04 §6 の API の草案（`legModel`、`ContactResult.leg`、履歴の脚の列、警告 `ankle-gap`・`ankle-large-rotation`）。ADR-0012（Proposed）。research の OQ-02 に追記。
 - 結果（2026-11-28）：人間が案のとおり承認（仮置きの値 P-38〜P-43、足は P-04 の 1.2 kg のまま、下腿は男性の基準）。ADR-0012 を Accepted にした。06 §9.2 の手順 1 を満たす。
 ### [ ] P2-C2 Codex による独立導出（IV-09）
-### [ ] P2-C3 Core の脚のモデルと VER（C2 と並行可）
+### [x] P2-C3 Core の脚のモデルと VER（C2 と並行可）
+- 結果（2026-11-29）：
+  - Core：`contact/compliant.ts` に脚のモデル（`CompliantContactParameters.leg`、`LegParameters`・`ShankParams`、`ContactResult.leg`・`ContactHistory.leg`、警告 `ankle-gap`・`ankle-large-rotation`）。`simulateKick` に `legModel`（省略は `none`）、P-34〜P-44（`ParameterSet`）、範囲（`ranges.ts`。`AcceptedRange` に `maxExclusive` を追加）。外部依存なし。脚なしの 2a の計算は変えていない（VER-L13、`scripts/phase2-validation.mjs` の出力がバイト単位で一致）。
+  - Lab：型の変更に合わせた最小の変更だけ（既定のパラメータに P-34〜P-44、警告の表示名）。脚のモデルの選択・表示は P2-D1。
+  - テスト：`test/contact/leg.test.ts`（VER-L01〜L12、16 件）、`test/pipeline/simulate-kick.test.ts` に L13・L12 (a)・入口の検証（5 件）。
+  - 仕様の明確化（05 §6.15.4・06 の VER-L05）：ペナルティの減衰は全角運動量を変える（相対 約 $5\times10^{-7}$）ので、VER-L05 は $c_J = 0$ で確かめる。
+  - 記録：06 §4.7 の「VER-L の記録」。参考（VAL ではない。P2-C5 で正式に記録する）：L-01 B の足の速さで、膝が自由なら球速 / 足速 1.385、足の重心の速度の減少 27 %、接触の終わりの底屈のずれ 6.6°、接触時間 7.05 ms。
+  - 照合（P2-C4）の前なので、`verification/independent/` は読んでいない。
 ### [ ] P2-C4 IV-09 の照合と差異の解決
 ### [ ] P2-C5 VAL-06〜08・VAL-01 のやり直し（2a と並べて記録）
 

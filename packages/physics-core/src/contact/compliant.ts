@@ -6,14 +6,17 @@
 // - 力積・法線の力の仕事・摩擦の仕事・重力の仕事は、状態と同じ RK4 で積分する（運動量の収支が丸め誤差の水準で閉じる）。
 //   減衰の仕事は ∫(−F_n u_n) dt − ½kδ(t_c)²（厳密には ∫ c u_n² dt と等しい。終わりで被積分関数が不連続にならない、05 §6.14.7）。
 // - 終わりは「δ ≤ 0 または F_n^raw ≤ 0」になった最初の時刻 t > 0。ステップの終わりで判定し、05 §7.7 と同じ二分法で求める。
+// - 脚のモデル（05 §6.15、Phase 2b、ADR-0012）：params.leg があれば、下腿を足首（ペナルティの並進＋等方的な回転のばね）でつなぐ。
+//   脚がなければ、2a の計算は変えない（VER-L13）。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
 import type { BallParams, FootParams, RigidBodyState } from '../bodies/types';
 import { validateBall, validateFoot } from '../bodies/validate';
 import { inverse, mulVec, type Mat3 } from '../math/mat3';
 import {
-  conjugate, derivative as quatDerivative, norm as quatNorm, normalize as normalizeQuat, rotate, type Quat,
+  conjugate, derivative as quatDerivative, fromAxisAngle, multiply as quatMultiply, norm as quatNorm, normalize as normalizeQuat,
+  rotate, type Quat,
 } from '../math/quat';
-import { add, addScaled, cross, dot, length, scale, sub, UNIT_Z, ZERO, type Vec3 } from '../math/vec3';
+import { add, addScaled, cross, dot, length, scale, sub, UNIT_Y, UNIT_Z, ZERO, type Vec3 } from '../math/vec3';
 import { fail, ok, type SimResult } from '../result';
 import type { FootModel, ImpactSetup } from './types';
 import { isFiniteSetup, pointVelocity } from './solver';
@@ -38,13 +41,48 @@ export interface CompliantContactParameters {
   readonly maxTime: number;
   /** δ_t：終わりの時刻を求める二分法の打ち切り幅 s（05 §7.7） */
   readonly eventTimeTolerance: number;
+  /** 脚のモデル（05 §6.15）。省略すると脚なし（2a）。有限質量の足とだけ組み合わせる */
+  readonly leg?: LegParameters;
+}
+
+/** 下腿の物性（05 §6.15.2、P-34〜P-37）。 */
+export interface ShankParams {
+  /** m_S kg（P-34） */
+  readonly mass: number;
+  /** l_S m（膝 → 外果、P-35） */
+  readonly length: number;
+  /** λ_S：重心の位置（膝からの長さの比、P-36）。0 < λ_S < 1 */
+  readonly centerOfMassFromKnee: number;
+  /** 物体座標の慣性テンソル kg·m²（重心まわり。P-37 の回転半径の比から m_S l_S² diag(ρ²)） */
+  readonly inertiaBody: Mat3;
+}
+
+/** 脚のモデルの係数（05 §6.15、P-34〜P-44）。 */
+export interface LegParameters {
+  readonly shank: ShankParams;
+  /** 足首の点（足の物体座標）m（P-38） */
+  readonly ankleInFoot: Vec3;
+  /** θ_p：既定の姿勢の底屈の角度 rad（P-39） */
+  readonly plantarflexion: number;
+  /** k_θ N·m/rad（P-40） */
+  readonly rotationalStiffness: number;
+  /** c_θ N·m·s/rad（P-41） */
+  readonly rotationalDamping: number;
+  /** k_J N/m（P-42） */
+  readonly jointStiffness: number;
+  /** c_J N·s/m（P-43） */
+  readonly jointDamping: number;
+  /** ε_J m（P-44）。足首（と膝）の食い違いの警告の閾値 */
+  readonly gapThreshold: number;
+  /** 膝：自由（既定）か、膝の点を一定の速度で動かす（比較用） */
+  readonly knee: 'free' | 'driven';
 }
 
 /** 接触の終わりの理由（05 §6.14.5）。 */
 export type ContactEndReason = 'force-zero' | 'separation';
 
 /** 有限時間の接触の警告（05 §6.14.6）。 */
-export type ContactWarning = 'ground-push';
+export type ContactWarning = 'ground-push' | 'ankle-gap' | 'ankle-large-rotation';
 
 /** 時間履歴（配列の構造体、05 §6.14.7）。サンプルは時刻 0、各ステップの終わり、終わりの時刻。 */
 export interface ContactHistory {
@@ -65,11 +103,31 @@ export interface ContactHistory {
   readonly footLinearVelocity: Float64Array;
   readonly footOrientation: Float64Array;
   readonly footAngularVelocity: Float64Array;
+  /** 脚の列（脚なしでは null、05 §6.15.7） */
+  readonly leg: LegHistory | null;
+}
+
+/** 脚の時間履歴（05 §6.15.7）。 */
+export interface LegHistory {
+  /** 足首の力 F_J N（足に働く）、3N */
+  readonly ankleForce: Float64Array;
+  /** 足首のトルク τ_J N·m（足に働く）、3N */
+  readonly ankleTorque: Float64Array;
+  /** θ_e rad（下腿の物体座標）、3N */
+  readonly ankleRotation: Float64Array;
+  /** |g| m（足首の食い違い） */
+  readonly jointGap: Float64Array;
+  /** 膝の力 F_K N（下腿に働く）、3N。膝が自由なら 0 */
+  readonly kneeForce: Float64Array;
+  readonly shankPosition: Float64Array;
+  readonly shankLinearVelocity: Float64Array;
+  readonly shankOrientation: Float64Array;
+  readonly shankAngularVelocity: Float64Array;
 }
 
 /** エネルギーの収支（05 §6.14.7）。J。 */
 export interface ContactEnergyBalance {
-  /** 有限質量の足：足とボールの運動エネルギーの和。無限質量の足（ω_A = 0）：足とともに並進する系のボールの運動エネルギー */
+  /** 有限質量の足：足とボール（脚があれば下腿も）の運動エネルギーの和。無限質量の足（ω_A = 0）：足とともに並進する系のボールの運動エネルギー */
   readonly kineticBefore: number;
   readonly kineticAfter: number;
   /** ∫ c u_n² dt。∫(−F_n u_n) dt − ½kδ(t_c)² として求める（05 §6.14.7）。非負 */
@@ -104,6 +162,34 @@ export interface ContactResult {
   readonly minVerticalForce: number;
   readonly warnings: readonly ContactWarning[];
   readonly history: ContactHistory;
+  /** 脚の結果（脚なしでは null、05 §6.15.7） */
+  readonly leg: LegContactResult | null;
+}
+
+/** 脚の結果（05 §6.15.7）。 */
+export interface LegContactResult {
+  readonly shankAfter: RigidBodyState;
+  /** 足首（と膝）の食い違いの最大値 m（サンプルの最大値） */
+  readonly maxJointGap: number;
+  /** |θ_e| の最大値 rad（サンプルの最大値） */
+  readonly maxAnkleRotation: number;
+  /** 終わりの θ_e rad（下腿の物体座標。y_s 成分が底屈・背屈の向き） */
+  readonly ankleRotationAfter: Vec3;
+  /** エネルギーの収支の脚の項 J（05 §6.15.7）。運動エネルギーと重力の仕事は ContactEnergyBalance に下腿を含める */
+  readonly energy: LegEnergyBalance;
+}
+
+export interface LegEnergyBalance {
+  /** 終わりの足首の回転のばねのエネルギー ½k_θ|θ_e|² */
+  readonly ankleSpringEnergy: number;
+  /** 終わりの足首（と膝）の並進のばねのエネルギー ½k_J|g|² */
+  readonly jointSpringEnergy: number;
+  /** ∫ c_θ |ω_A − ω_S|² dt。非負 */
+  readonly ankleDampingWork: number;
+  /** ∫ c_J (|ġ|² + |ġ_K|²) dt。非負 */
+  readonly jointDampingWork: number;
+  /** 膝を動かす仕事 ∫ F_K · v_K dt（膝が自由なら 0） */
+  readonly kneeDriveWork: number;
 }
 
 /** 積分する状態（2 つの剛体と、力から積分する量）。 */
@@ -115,8 +201,19 @@ interface State {
   /** ∫ (−F_n u_n) dt：法線の力が吸収した仕事 */
   readonly normalWork: number;
   readonly frictionWork: number;
-  /** 重力の仕事（有限質量の足：ボールと足、無限質量の足：足とともに並進する系のボール） */
+  /** 重力の仕事（有限質量の足：ボールと足（と下腿）、無限質量の足：足とともに並進する系のボール） */
   readonly gravityWork: number;
+  /** 脚の状態（脚なしでは null） */
+  readonly leg: LegState | null;
+}
+
+interface LegState {
+  readonly shank: RigidBodyState;
+  /** 接触の開始からの時刻 s（動かす膝の点の位置に使う） */
+  readonly time: number;
+  readonly ankleDampingWork: number;
+  readonly jointDampingWork: number;
+  readonly kneeDriveWork: number;
 }
 
 interface Derivative {
@@ -126,6 +223,14 @@ interface Derivative {
   readonly normalPower: number;
   readonly frictionPower: number;
   readonly gravityPower: number;
+  readonly leg: LegDerivative | null;
+}
+
+interface LegDerivative {
+  readonly shank: BodyDerivative;
+  readonly ankleDampingPower: number;
+  readonly jointDampingPower: number;
+  readonly kneeDrivePower: number;
 }
 
 interface BodyDerivative {
@@ -164,6 +269,42 @@ interface Model {
   readonly regularizationSpeed: number;
   readonly gravity: Vec3;
   readonly footInverseInertiaBody: Mat3;
+  readonly leg: LegModel | null;
+}
+
+interface LegModel {
+  readonly params: LegParameters;
+  readonly shankInverseInertiaBody: Mat3;
+  /** 下腿の物体座標の足首の点・膝の点 */
+  readonly ankleInShank: Vec3;
+  readonly kneeInShank: Vec3;
+  /** 既定の相対姿勢 q_rel,0 = q_y(θ_p) の共役 */
+  readonly restRelativeInverse: Quat;
+  /** 動かす膝の点の時刻 0 の位置と速度（膝が自由なら null） */
+  readonly drivenKnee: { readonly start: Vec3; readonly velocity: Vec3 } | null;
+}
+
+/** 足首・膝の力（05 §6.15.4）。 */
+interface LegEvaluation {
+  /** 足の側・下腿の側の足首の点 */
+  readonly ankleOnFoot: Vec3;
+  readonly ankleOnShank: Vec3;
+  readonly gap: number;
+  /** 足に働く F_J（下腿には −F_J） */
+  readonly ankleForce: Vec3;
+  /** 足に働く τ_J（下腿には −τ_J） */
+  readonly ankleTorque: Vec3;
+  /** θ_e（下腿の物体座標） */
+  readonly rotation: Vec3;
+  /** 下腿の膝の点と、下腿に働く F_K（膝が自由なら 0） */
+  readonly kneeOnShank: Vec3;
+  readonly kneeForce: Vec3;
+  readonly kneeGap: number;
+  readonly ankleDampingPower: number;
+  readonly jointDampingPower: number;
+  readonly kneeDrivePower: number;
+  readonly ankleSpringEnergy: number;
+  readonly jointSpringEnergy: number;
 }
 
 function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyState): ContactEvaluation {
@@ -191,15 +332,70 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
 
 /** 物体座標の Euler の式から、ワールド座標の角加速度を求める（05 §6.14.4）。 */
 function footAngularAcceleration(model: Model, orientation: Quat, angularVelocity: Vec3, torqueWorld: Vec3): Vec3 {
+  return angularAcceleration(model.foot.inertiaBody, model.footInverseInertiaBody, orientation, angularVelocity, torqueWorld);
+}
+
+function angularAcceleration(inertiaBody: Mat3, inverseInertiaBody: Mat3, orientation: Quat, angularVelocity: Vec3, torqueWorld: Vec3): Vec3 {
   const q = normalizeQuat(orientation);
   const qInv = conjugate(q);
   const wBody = rotate(qInv, angularVelocity);
   const tauBody = rotate(qInv, torqueWorld);
-  const inertiaBody = model.foot.inertiaBody;
   const gyroscopic = cross(wBody, mulVec(inertiaBody, wBody));
-  const alphaBody = mulVec(model.footInverseInertiaBody, sub(tauBody, gyroscopic));
+  const alphaBody = mulVec(inverseInertiaBody, sub(tauBody, gyroscopic));
   // d(R ω_b)/dt = R ω̇_b + Ṙ ω_b = R ω̇_b + ω × (R ω_b) = R ω̇_b（ω × ω = 0）
   return rotate(q, alphaBody);
+}
+
+/** 単位四元数の回転ベクトル（w ≥ 0 にそろえ、|θ| ≤ π）。 */
+function rotationVector(q: Quat): Vec3 {
+  const sign = q[3] < 0 ? -1 : 1;
+  const v: Vec3 = [sign * q[0], sign * q[1], sign * q[2]];
+  const w = sign * q[3];
+  const sinHalf = length(v);
+  if (sinHalf === 0) return ZERO;
+  return scale(v, (2 * Math.atan2(sinHalf, w)) / sinHalf);
+}
+
+/** 足首・膝の力（05 §6.15.4）。 */
+function evaluateLeg(leg: LegModel, foot: RigidBodyState, legState: LegState): LegEvaluation {
+  const p = leg.params;
+  const shank = legState.shank;
+  const qA = normalizeQuat(foot.orientation);
+  const qS = normalizeQuat(shank.orientation);
+  const ankleOnFoot = add(foot.position, rotate(qA, p.ankleInFoot));
+  const ankleOnShank = add(shank.position, rotate(qS, leg.ankleInShank));
+  const gap = sub(ankleOnFoot, ankleOnShank);
+  const gapRate = sub(pointVelocity(foot, sub(ankleOnFoot, foot.position)), pointVelocity(shank, sub(ankleOnShank, shank.position)));
+  const ankleForce = add(scale(gap, -p.jointStiffness), scale(gapRate, -p.jointDamping));
+  // θ_e：q_e = q_rel q_rel,0⁻¹、q_rel = q_S⁻¹ q_A（下腿の物体座標）。トルクは ½k_θ|θ_e|² の勾配（05 §6.15.4）
+  const rotation = rotationVector(quatMultiply(quatMultiply(conjugate(qS), qA), leg.restRelativeInverse));
+  const relativeAngularVelocity = sub(foot.angularVelocity, shank.angularVelocity);
+  const ankleTorque = add(scale(rotate(qS, rotation), -p.rotationalStiffness), scale(relativeAngularVelocity, -p.rotationalDamping));
+  const kneeOnShank = add(shank.position, rotate(qS, leg.kneeInShank));
+  let kneeForce: Vec3 = ZERO;
+  let kneeGapLength = 0;
+  let kneeDampingPower = 0;
+  let kneeDrivePower = 0;
+  let kneeSpring = 0;
+  if (leg.drivenKnee !== null) {
+    const kneeGap = sub(kneeOnShank, addScaled(leg.drivenKnee.start, leg.drivenKnee.velocity, legState.time));
+    const kneeGapRate = sub(pointVelocity(shank, sub(kneeOnShank, shank.position)), leg.drivenKnee.velocity);
+    kneeForce = add(scale(kneeGap, -p.jointStiffness), scale(kneeGapRate, -p.jointDamping));
+    kneeGapLength = length(kneeGap);
+    kneeDampingPower = p.jointDamping * dot(kneeGapRate, kneeGapRate);
+    // 膝の点がばねを介して系に入れる仕事率 F_K · v_K（05 §6.15.7）
+    kneeDrivePower = dot(kneeForce, leg.drivenKnee.velocity);
+    kneeSpring = 0.5 * p.jointStiffness * kneeGapLength * kneeGapLength;
+  }
+  const gapLength = length(gap);
+  return {
+    ankleOnFoot, ankleOnShank, gap: gapLength, ankleForce, ankleTorque, rotation, kneeOnShank, kneeForce, kneeGap: kneeGapLength,
+    ankleDampingPower: p.rotationalDamping * dot(relativeAngularVelocity, relativeAngularVelocity),
+    jointDampingPower: p.jointDamping * dot(gapRate, gapRate) + kneeDampingPower,
+    kneeDrivePower,
+    ankleSpringEnergy: 0.5 * p.rotationalStiffness * dot(rotation, rotation),
+    jointSpringEnergy: 0.5 * p.jointStiffness * gapLength * gapLength + kneeSpring,
+  };
 }
 
 function derivative(model: Model, state: State): Derivative {
@@ -221,7 +417,7 @@ function derivative(model: Model, state: State): Derivative {
     };
     // 足とともに並進する系でのボールへの重力の仕事率
     gravityPower = model.ball.mass * dot(model.gravity, sub(ball.linearVelocity, foot.linearVelocity));
-  } else {
+  } else if (model.leg === null || state.leg === null) {
     const footForce = scale(c.force, -1);
     footDerivative = {
       position: foot.linearVelocity,
@@ -230,6 +426,45 @@ function derivative(model: Model, state: State): Derivative {
       angularVelocity: footAngularAcceleration(model, foot.orientation, foot.angularVelocity, cross(c.footArm, footForce)),
     };
     gravityPower = dot(model.gravity, add(scale(ball.linearVelocity, model.ball.mass), scale(foot.linearVelocity, model.foot.mass)));
+  } else {
+    // 脚あり（05 §6.15.5）：足に −F（作用点 p）、F_J（作用点 a_A）、τ_J。下腿に −F_J（a_S）、−τ_J、F_K（膝の点）
+    const leg = model.leg;
+    const shank = state.leg.shank;
+    const l = evaluateLeg(leg, foot, state.leg);
+    const footForce = scale(c.force, -1);
+    const footTorque = add(add(cross(c.footArm, footForce), cross(sub(l.ankleOnFoot, foot.position), l.ankleForce)), l.ankleTorque);
+    footDerivative = {
+      position: foot.linearVelocity,
+      linearVelocity: addScaled(model.gravity, add(footForce, l.ankleForce), 1 / model.foot.mass),
+      orientation: quatDerivative(foot.orientation, foot.angularVelocity),
+      angularVelocity: footAngularAcceleration(model, foot.orientation, foot.angularVelocity, footTorque),
+    };
+    const shankForce = sub(l.kneeForce, l.ankleForce);
+    const shankTorque = add(
+      sub(cross(sub(l.ankleOnShank, shank.position), scale(l.ankleForce, -1)), l.ankleTorque),
+      cross(sub(l.kneeOnShank, shank.position), l.kneeForce),
+    );
+    const shankMass = leg.params.shank.mass;
+    const legDerivative: LegDerivative = {
+      shank: {
+        position: shank.linearVelocity,
+        linearVelocity: addScaled(model.gravity, shankForce, 1 / shankMass),
+        orientation: quatDerivative(shank.orientation, shank.angularVelocity),
+        angularVelocity: angularAcceleration(leg.params.shank.inertiaBody, leg.shankInverseInertiaBody, shank.orientation, shank.angularVelocity, shankTorque),
+      },
+      ankleDampingPower: l.ankleDampingPower,
+      jointDampingPower: l.jointDampingPower,
+      kneeDrivePower: l.kneeDrivePower,
+    };
+    gravityPower = dot(model.gravity, add(
+      add(scale(ball.linearVelocity, model.ball.mass), scale(foot.linearVelocity, model.foot.mass)),
+      scale(shank.linearVelocity, shankMass),
+    ));
+    return {
+      ball: ballDerivative, foot: footDerivative, impulse: c.force,
+      normalPower: -c.normalForce * c.relativeNormalSpeed, frictionPower: -dot(c.tangentialForce, c.relativeTangentialVelocity),
+      gravityPower, leg: legDerivative,
+    };
   }
   return {
     ball: ballDerivative,
@@ -238,6 +473,7 @@ function derivative(model: Model, state: State): Derivative {
     normalPower: -c.normalForce * c.relativeNormalSpeed,
     frictionPower: -dot(c.tangentialForce, c.relativeTangentialVelocity),
     gravityPower,
+    leg: null,
   };
 }
 
@@ -260,6 +496,13 @@ function advance(s: State, d: Derivative, h: number): State {
     normalWork: s.normalWork + d.normalPower * h,
     frictionWork: s.frictionWork + d.frictionPower * h,
     gravityWork: s.gravityWork + d.gravityPower * h,
+    leg: s.leg === null || d.leg === null ? s.leg : {
+      shank: advanceBody(s.leg.shank, d.leg.shank, h),
+      time: s.leg.time + h,
+      ankleDampingWork: s.leg.ankleDampingWork + d.leg.ankleDampingPower * h,
+      jointDampingWork: s.leg.jointDampingWork + d.leg.jointDampingPower * h,
+      kneeDriveWork: s.leg.kneeDriveWork + d.leg.kneeDrivePower * h,
+    },
   };
 }
 
@@ -287,12 +530,19 @@ function rk4(model: Model, s: State, h: number): State {
     normalPower: w(k1.normalPower, k2.normalPower, k3.normalPower, k4.normalPower),
     frictionPower: w(k1.frictionPower, k2.frictionPower, k3.frictionPower, k4.frictionPower),
     gravityPower: w(k1.gravityPower, k2.gravityPower, k3.gravityPower, k4.gravityPower),
+    leg: k1.leg === null || k2.leg === null || k3.leg === null || k4.leg === null ? null : {
+      shank: combineBody(k1.leg.shank, k2.leg.shank, k3.leg.shank, k4.leg.shank),
+      ankleDampingPower: w(k1.leg.ankleDampingPower, k2.leg.ankleDampingPower, k3.leg.ankleDampingPower, k4.leg.ankleDampingPower),
+      jointDampingPower: w(k1.leg.jointDampingPower, k2.leg.jointDampingPower, k3.leg.jointDampingPower, k4.leg.jointDampingPower),
+      kneeDrivePower: w(k1.leg.kneeDrivePower, k2.leg.kneeDrivePower, k3.leg.kneeDrivePower, k4.leg.kneeDrivePower),
+    },
   };
   const next = advance(s, slope, h);
   return {
     ...next,
     ball: { ...next.ball, orientation: normalizeQuat(next.ball.orientation) },
     foot: { ...next.foot, orientation: normalizeQuat(next.foot.orientation) },
+    leg: next.leg === null ? null : { ...next.leg, shank: { ...next.leg.shank, orientation: normalizeQuat(next.leg.shank.orientation) } },
   };
 }
 
@@ -325,6 +575,30 @@ function validate(params: CompliantContactParameters): SimResult<void> {
   if (!(Number.isFinite(params.maxTime) && params.maxTime > 0)) return fail('invalid-setting', `contact max time T_c must be finite and positive (${params.maxTime})`);
   const tol = params.eventTimeTolerance;
   if (!(Number.isFinite(tol) && tol > 0)) return fail('invalid-setting', `event time tolerance must be finite and positive (${tol})`);
+  if (params.leg !== undefined) return validateLeg(params.leg);
+  return ok(undefined);
+}
+
+function validateLeg(leg: LegParameters): SimResult<void> {
+  const { shank } = leg;
+  const checks: Array<[string, number, (x: number) => boolean]> = [
+    ['shank mass m_S (P-34)', shank.mass, (x) => x > 0],
+    ['shank length l_S (P-35)', shank.length, (x) => x > 0],
+    ['shank center of mass λ_S (P-36)', shank.centerOfMassFromKnee, (x) => x > 0 && x < 1],
+    ['plantarflexion θ_p (P-39)', leg.plantarflexion, () => true],
+    ['ankle rotational stiffness k_θ (P-40)', leg.rotationalStiffness, (x) => x >= 0],
+    ['ankle rotational damping c_θ (P-41)', leg.rotationalDamping, (x) => x >= 0],
+    ['joint stiffness k_J (P-42)', leg.jointStiffness, (x) => x >= 0],
+    ['joint damping c_J (P-43)', leg.jointDamping, (x) => x >= 0],
+    ['joint gap threshold ε_J (P-44)', leg.gapThreshold, (x) => x > 0],
+    ...leg.ankleInFoot.map((x, i): [string, number, (x: number) => boolean] => [`ankle position (P-38)[${i}]`, x, () => true]),
+  ];
+  for (const [name, value, accept] of checks) {
+    if (!(Number.isFinite(value) && accept(value))) return fail('invalid-parameter', `${name} is out of range (${value})`);
+  }
+  const I = shank.inertiaBody;
+  const symmetric = I.every((x) => Number.isFinite(x)) && I[1] === I[3] && I[2] === I[6] && I[5] === I[7];
+  if (!symmetric || !(I[0] > 0 && I[4] > 0 && I[8] > 0)) return fail('invalid-parameter', 'shank inertia must be a finite symmetric positive-definite matrix');
   return ok(undefined);
 }
 
@@ -332,8 +606,32 @@ class HistoryBuilder {
   private readonly columns: Record<keyof ContactHistory, number[]> = {
     time: [], normalForce: [], tangentialForce: [], approach: [], contactPoint: [],
     ballPosition: [], ballLinearVelocity: [], ballOrientation: [], ballAngularVelocity: [],
-    footPosition: [], footLinearVelocity: [], footOrientation: [], footAngularVelocity: [],
+    footPosition: [], footLinearVelocity: [], footOrientation: [], footAngularVelocity: [], leg: [],
   };
+  private readonly legColumns: Record<keyof LegHistory, number[]> = {
+    ankleForce: [], ankleTorque: [], ankleRotation: [], jointGap: [], kneeForce: [],
+    shankPosition: [], shankLinearVelocity: [], shankOrientation: [], shankAngularVelocity: [],
+  };
+
+  // Node の型の除去（scripts/）で動くよう、パラメータプロパティを使わない
+  private readonly withLeg: boolean;
+
+  constructor(withLeg: boolean) {
+    this.withLeg = withLeg;
+  }
+
+  pushLeg(s: LegState, l: LegEvaluation): void {
+    const col = this.legColumns;
+    col.ankleForce.push(...l.ankleForce);
+    col.ankleTorque.push(...l.ankleTorque);
+    col.ankleRotation.push(...l.rotation);
+    col.jointGap.push(l.gap);
+    col.kneeForce.push(...l.kneeForce);
+    col.shankPosition.push(...s.shank.position);
+    col.shankLinearVelocity.push(...s.shank.linearVelocity);
+    col.shankOrientation.push(...s.shank.orientation);
+    col.shankAngularVelocity.push(...s.shank.angularVelocity);
+  }
 
   push(time: number, s: State, c: ContactEvaluation): void {
     const col = this.columns;
@@ -353,8 +651,11 @@ class HistoryBuilder {
   }
 
   build(): ContactHistory {
-    const entries = Object.entries(this.columns).map(([key, values]) => [key, Float64Array.from(values)]);
-    return Object.fromEntries(entries) as unknown as ContactHistory;
+    const entries = Object.entries(this.columns).filter(([key]) => key !== 'leg').map(([key, values]) => [key, Float64Array.from(values)]);
+    const leg = this.withLeg
+      ? Object.fromEntries(Object.entries(this.legColumns).map(([key, values]) => [key, Float64Array.from(values)])) as unknown as LegHistory
+      : null;
+    return { ...Object.fromEntries(entries), leg } as unknown as ContactHistory;
   }
 }
 
@@ -366,7 +667,39 @@ function kineticForBalance(model: Model, s: State): number | null {
     return kineticEnergy(ballProps, { ...s.ball, linearVelocity: sub(s.ball.linearVelocity, s.foot.linearVelocity) });
   }
   const footProps: MassProperties = { mass: model.foot.mass, inertiaWorld: inertiaWorld(model.foot.inertiaBody, normalizeQuat(s.foot.orientation)) };
-  return kineticEnergy(ballProps, s.ball) + kineticEnergy(footProps, s.foot);
+  const shankEnergy = model.leg === null || s.leg === null
+    ? 0
+    : kineticEnergy(
+      { mass: model.leg.params.shank.mass, inertiaWorld: inertiaWorld(model.leg.params.shank.inertiaBody, normalizeQuat(s.leg.shank.orientation)) },
+      s.leg.shank,
+    );
+  return kineticEnergy(ballProps, s.ball) + kineticEnergy(footProps, s.foot) + shankEnergy;
+}
+
+/** 下腿の初期状態（05 §6.15.3）：既定の姿勢で、足と一緒に剛体として動く。 */
+function initialLeg(leg: LegParameters, foot: RigidBodyState): { model: LegModel; state: LegState } {
+  const qA = normalizeQuat(foot.orientation);
+  const qS = normalizeQuat(quatMultiply(qA, fromAxisAngle(UNIT_Y, -leg.plantarflexion)));
+  const { length: l, centerOfMassFromKnee: lambda } = leg.shank;
+  const ankleInShank: Vec3 = [0, 0, -(1 - lambda) * l];
+  const kneeInShank: Vec3 = [0, 0, lambda * l];
+  const ankle = add(foot.position, rotate(qA, leg.ankleInFoot));
+  const position = sub(ankle, rotate(qS, ankleInShank));
+  const angularVelocity = foot.angularVelocity;
+  const linearVelocity = add(foot.linearVelocity, cross(foot.angularVelocity, sub(position, foot.position)));
+  const shank: RigidBodyState = { position, orientation: qS, linearVelocity, angularVelocity };
+  let drivenKnee: LegModel['drivenKnee'] = null;
+  if (leg.knee === 'driven') {
+    const start = add(position, rotate(qS, kneeInShank));
+    drivenKnee = { start, velocity: add(linearVelocity, cross(angularVelocity, sub(start, position))) };
+  }
+  return {
+    model: {
+      params: leg, shankInverseInertiaBody: inverse(leg.shank.inertiaBody), ankleInShank, kneeInShank,
+      restRelativeInverse: conjugate(fromAxisAngle(UNIT_Y, leg.plantarflexion)), drivenKnee,
+    },
+    state: { shank, time: 0, ankleDampingWork: 0, jointDampingWork: 0, kneeDriveWork: 0 },
+  };
 }
 
 function scaleInertia(ball: BallParams): Mat3 {
@@ -382,6 +715,7 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   const valid = validate(params);
   if (!valid.ok) return valid;
   const kinematic = footModel === 'kinematic-wall';
+  if (kinematic && params.leg !== undefined) return fail('invalid-setting', 'the leg model requires the finite-mass foot (05 §6.15.1)');
   if (!kinematic) {
     const foot = validateFoot(params.foot);
     if (!foot.ok) return foot;
@@ -392,7 +726,7 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
     return fail('invalid-input', `foot orientation must be a finite non-zero quaternion (norm ${orientationNorm})`);
   }
 
-  const model: Model = {
+  const baseModel: Model = {
     ball: params.ball,
     foot: params.foot,
     kinematic,
@@ -402,11 +736,15 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
     regularizationSpeed: params.regularizationSpeed,
     gravity: [0, -params.gravity, 0],
     footInverseInertiaBody: kinematic ? [0, 0, 0, 0, 0, 0, 0, 0, 0] : inverse(params.foot.inertiaBody),
+    leg: null,
   };
+  const startFoot: RigidBodyState = { ...setup.foot, orientation: normalizeQuat(setup.foot.orientation) };
+  const leg = params.leg === undefined ? null : initialLeg(params.leg, startFoot);
+  const model: Model = { ...baseModel, leg: leg === null ? null : leg.model };
 
   let state: State = {
-    ball: setup.ball, foot: { ...setup.foot, orientation: normalizeQuat(setup.foot.orientation) },
-    impulse: ZERO, normalWork: 0, frictionWork: 0, gravityWork: 0,
+    ball: setup.ball, foot: startFoot,
+    impulse: ZERO, normalWork: 0, frictionWork: 0, gravityWork: 0, leg: leg === null ? null : leg.state,
   };
   const initial = evaluateContact(model, state.ball, state.foot);
   const approachSpeed = -initial.relativeNormalSpeed;
@@ -416,11 +754,21 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   if (!onFace(model, state.foot, initial)) return fail('contact-off-face', 'the contact point is outside the foot contact face at t = 0', { time: 0 });
 
   const kineticBefore = kineticForBalance(model, state);
-  const history = new HistoryBuilder();
+  const history = new HistoryBuilder(model.leg !== null);
   history.push(0, state, initial);
   let peak = { force: initial.normalForce, time: 0 };
   let deepest = { approach: initial.approach, time: 0 };
   let minVerticalForce = initial.force[1];
+  const legStats = { maxGap: 0, maxRotation: 0 };
+  const sampleLeg = (s: State): LegEvaluation | null => {
+    if (model.leg === null || s.leg === null) return null;
+    const l = evaluateLeg(model.leg, s.foot, s.leg);
+    history.pushLeg(s.leg, l);
+    legStats.maxGap = Math.max(legStats.maxGap, l.gap, l.kneeGap);
+    legStats.maxRotation = Math.max(legStats.maxRotation, length(l.rotation));
+    return l;
+  };
+  sampleLeg(state);
 
   const dt = params.timeStep;
   const maxSteps = Math.ceil(params.maxTime / dt);
@@ -452,16 +800,18 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
       if (endTime > params.maxTime) break;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });
       history.push(endTime, end, endEval);
+      const endLeg = sampleLeg(end);
       // 終わりのサンプルも最大値の集計に含める（IV-08-C の D02）
       if (endEval.normalForce > peak.force) peak = { force: endEval.normalForce, time: endTime };
       if (endEval.approach > deepest.approach) deepest = { approach: endEval.approach, time: endTime };
       minVerticalForce = Math.min(minVerticalForce, endEval.force[1]);
-      return ok(finish(model, end, endEval, endTime, kineticBefore, approachSpeed, peak, deepest, minVerticalForce, history));
+      return ok(finish(model, end, endEval, endTime, kineticBefore, approachSpeed, peak, deepest, minVerticalForce, history, endLeg, legStats));
     }
     if (!onFace(model, next.foot, c)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: time + dt });
     state = next;
     time = step * dt;
     history.push(time, state, c);
+    sampleLeg(state);
     if (c.normalForce > peak.force) peak = { force: c.normalForce, time };
     if (c.approach > deepest.approach) deepest = { approach: c.approach, time };
     minVerticalForce = Math.min(minVerticalForce, c.force[1]);
@@ -472,6 +822,7 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
 function finish(
   model: Model, end: State, endEval: ContactEvaluation, endTime: number, kineticBefore: number | null, approachSpeed: number,
   peak: { force: number; time: number }, deepest: { approach: number; time: number }, minVerticalForce: number, history: HistoryBuilder,
+  endLeg: LegEvaluation | null, legStats: { maxGap: number; maxRotation: number },
 ): ContactResult {
   const kineticAfter = kineticForBalance(model, end);
   const residualApproach = Math.max(endEval.approach, 0);
@@ -486,6 +837,25 @@ function finish(
       residualSpringEnergy,
       gravityWork: end.gravityWork,
     };
+  const warnings: ContactWarning[] = minVerticalForce < 0 ? ['ground-push'] : [];
+  let legResult: LegContactResult | null = null;
+  if (model.leg !== null && end.leg !== null && endLeg !== null) {
+    if (legStats.maxGap > model.leg.params.gapThreshold) warnings.push('ankle-gap');
+    if (legStats.maxRotation > Math.PI / 2) warnings.push('ankle-large-rotation');
+    legResult = {
+      shankAfter: end.leg.shank,
+      maxJointGap: legStats.maxGap,
+      maxAnkleRotation: legStats.maxRotation,
+      ankleRotationAfter: endLeg.rotation,
+      energy: {
+        ankleSpringEnergy: endLeg.ankleSpringEnergy,
+        jointSpringEnergy: endLeg.jointSpringEnergy,
+        ankleDampingWork: end.leg.ankleDampingWork,
+        jointDampingWork: end.leg.jointDampingWork,
+        kneeDriveWork: end.leg.kneeDriveWork,
+      },
+    };
+  }
   return {
     duration: endTime,
     endReason: endEval.approach > 0 ? 'force-zero' : 'separation',
@@ -499,7 +869,8 @@ function finish(
     footAfter: end.foot,
     energy,
     minVerticalForce,
-    warnings: minVerticalForce < 0 ? ['ground-push'] : [],
+    warnings,
     history: history.build(),
+    leg: legResult,
   };
 }

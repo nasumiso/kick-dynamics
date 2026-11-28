@@ -92,6 +92,30 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
     id: 'P-33', symbol: 'Δt_c', unit: 's', value: 1e-6, confidence: 'provisional',
     source: '暫定の候補（05 §10.2）。VER-K10 の収束試験で決める（OQ-12）',
   },
+  // 脚のモデル（05 §6.15）だけで使う。Lab では脚のモデルを選べない（P2-D1 まで）。
+  shankMass: {
+    id: 'P-34', symbol: 'm_S', unit: 'kg', value: 3.16, confidence: 'literature',
+    source: 'de Leva 1996（research の L-12）Table 4 の男性の質量比 4.33 % × 基準の体重 73.0 kg（05 §10.2）', applicability: '体格の選び方は仮置き',
+  },
+  shankLength: {
+    id: 'P-35', symbol: 'l_S', unit: 'm', value: 0.434, confidence: 'literature',
+    source: 'L-12 の男性の平均（膝関節中心 → 外果）（05 §10.2）', applicability: '体格の選び方は仮置き',
+  },
+  shankCenterOfMassRatio: { id: 'P-36', symbol: 'λ_S', unit: '—', value: 0.4459, confidence: 'literature', source: 'L-12 の男性（膝から 44.59 %）（05 §10.2）' },
+  shankGyrationRatios: {
+    id: 'P-37', symbol: '(ρ_x, ρ_y, ρ_z)', unit: '—', value: [0.249, 0.255, 0.103], confidence: 'literature',
+    source: 'L-12 の男性。ρ_y は読み取りが一致、ρ_x・ρ_z は Codex の読み取りだけ。軸との対応は仮定（05 §6.15.2・§10.2）',
+  },
+  ankleInFoot: { id: 'P-38', symbol: 'r_AJ', unit: 'm', value: [-0.08, 0, 0.04], confidence: 'provisional', source: '出典なし（05 §10.2）' },
+  anklePlantarflexion: { id: 'P-39', symbol: 'θ_p', unit: 'rad', value: Math.PI / 3, confidence: 'provisional', source: '出典なし。インステップキックで足を伸ばした姿勢の目安（05 §10.2）' },
+  ankleRotationalStiffness: {
+    id: 'P-40', symbol: 'k_θ', unit: 'N·m/rad', value: 200, confidence: 'provisional',
+    source: '出典なし（足首の剛性の文献は得られなかった）。L-01 の底屈の角変位には合わせない（05 §10.2）',
+  },
+  ankleRotationalDamping: { id: 'P-41', symbol: 'c_θ', unit: 'N·m·s/rad', value: 0, confidence: 'provisional', source: '出典なし（05 §10.2）' },
+  jointPenaltyStiffness: { id: 'P-42', symbol: 'k_J', unit: 'N/m', value: 1e8, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）。VER-L08 で見直す` },
+  jointPenaltyDamping: { id: 'P-43', symbol: 'c_J', unit: 'N·s/m', value: 2e4, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
+  jointGapThreshold: { id: 'P-44', symbol: 'ε_J', unit: 'm', value: 1e-3, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
 };
 
 /** 表示用のパラメータの意味（05 §10.2 の「意味」列）。 */
@@ -104,4 +128,7 @@ export const PARAMETER_MEANINGS: Record<ParameterId, string> = {
   'P-23': 'ゼロ速度の判定閾値', 'P-24': '無回転の判定閾値', 'P-25': '接線速度がほぼ 0 とみなす閾値',
   'P-26': 'φ の基準軸を切り替える閾値', 'P-27': 'スピン成分を定義不能とする閾値', 'P-28': '衝突診断の警告の判定幅', 'P-29': '接地面のねじり摩擦の有効長さ',
   'P-30': 'ボールの内圧（ゲージ圧）', 'P-31': 'ボールの減衰係数', 'P-32': '摩擦の正則化の速さ', 'P-33': '接触の時間刻み',
+  'P-34': '下腿の質量', 'P-35': '下腿の長さ', 'P-36': '下腿の重心の位置', 'P-37': '下腿の回転半径の比', 'P-38': '足首の点（足の物体座標）',
+  'P-39': '既定の姿勢の底屈の角度', 'P-40': '足首の回転のばね', 'P-41': '足首の回転の減衰', 'P-42': '足首・膝の並進のペナルティのばね',
+  'P-43': '足首・膝の並進のペナルティの減衰', 'P-44': '足首の食い違いの警告の閾値',
 };

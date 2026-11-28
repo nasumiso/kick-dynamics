@@ -24,7 +24,8 @@ export type ParameterId =
   | 'P-09' | 'P-10' | 'P-11' | 'P-12' | 'P-13' | 'P-14' | 'P-15' | 'P-16'
   | 'P-17' | 'P-18' | 'P-19' | 'P-20' | 'P-21' | 'P-22' | 'P-23' | 'P-24'
   | 'P-25' | 'P-26' | 'P-27' | 'P-28' | 'P-29'
-  | 'P-30' | 'P-31' | 'P-32' | 'P-33';
+  | 'P-30' | 'P-31' | 'P-32' | 'P-33'
+  | 'P-34' | 'P-35' | 'P-36' | 'P-37' | 'P-38' | 'P-39' | 'P-40' | 'P-41' | 'P-42' | 'P-43' | 'P-44';
 
 export interface ParameterEntry<T> {
   readonly id: ParameterId;
@@ -89,4 +90,16 @@ export interface ParameterSet {
   readonly ballDamping: ParameterEntry<number>; // P-31
   readonly frictionRegularizationSpeed: ParameterEntry<number>; // P-32
   readonly contactTimeStep: ParameterEntry<number>; // P-33
+  // 脚のモデル（05 §6.15）だけで使う
+  readonly shankMass: ParameterEntry<number>; // P-34
+  readonly shankLength: ParameterEntry<number>; // P-35
+  readonly shankCenterOfMassRatio: ParameterEntry<number>; // P-36
+  readonly shankGyrationRatios: ParameterEntry<Vec3>; // P-37 (ρ_x, ρ_y, ρ_z)
+  readonly ankleInFoot: ParameterEntry<Vec3>; // P-38
+  readonly anklePlantarflexion: ParameterEntry<number>; // P-39
+  readonly ankleRotationalStiffness: ParameterEntry<number>; // P-40
+  readonly ankleRotationalDamping: ParameterEntry<number>; // P-41
+  readonly jointPenaltyStiffness: ParameterEntry<number>; // P-42
+  readonly jointPenaltyDamping: ParameterEntry<number>; // P-43
+  readonly jointGapThreshold: ParameterEntry<number>; // P-44
 }
