@@ -356,6 +356,32 @@ describe('VER-K12 start, end, errors and warnings', () => {
     expect(r.ok ? null : r.error.code).toBe('contact-did-not-end');
   });
 
+  it('(c) contact-did-not-end when the contact ends inside the last step but after T_c (IV-08-C D01)', () => {
+    const p = params({ friction: 0 });
+    const exact = oneDimensional(stiffness(p), DAMPING, ball.mass, 25);
+    // T_c が刻みの端数で、閉形式の t_c より少しだけ短い
+    const short = solveCompliantContact(headOnSetup(25), { ...p, maxTime: exact.tc - 1e-7 }, 'kinematic-wall');
+    expect(short.ok ? null : short.error.code).toBe('contact-did-not-end');
+    const enough = solve(headOnSetup(25), { ...p, maxTime: exact.tc + 2e-9 }, 'kinematic-wall');
+    expect(enough.duration).toBeLessThanOrEqual(exact.tc + 2e-9);
+  });
+
+  it('δ_max and the peak force are the maxima of the returned history, including the end sample (IV-08-C D02)', () => {
+    // 粗い刻みで、最大が終わりのサンプルにくる構成（精度の例ではない）
+    const coarse = params({
+      ball: { ...ball, mass: 0.1 }, gaugePressure: 3e5, damping: 300, friction: 0, timeStep: 1e-3,
+    });
+    const r = solve(headOnSetup(1), coarse, 'kinematic-wall');
+    const approach = Array.from(r.history.approach);
+    const force = Array.from(r.history.normalForce);
+    expect(r.maxApproach).toBe(Math.max(...approach));
+    expect(r.peakNormalForce).toBe(Math.max(...force));
+    // この構成では最大が終わりのサンプルにある（修正前は集計から漏れていた）
+    expect(approach.indexOf(r.maxApproach)).toBe(approach.length - 1);
+    expect(r.maxApproach).toBeGreaterThan(0);
+    expect(r.maxApproachTime).toBe(r.duration);
+  });
+
   it('(d) ground-push when the contact force has a downward component, none for an upward kick', () => {
     const down: Vec3 = [Math.cos(0.4), -Math.sin(0.4), 0];
     const poseDown = footPose(down, 0, 0);

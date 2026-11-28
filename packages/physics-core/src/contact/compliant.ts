@@ -448,8 +448,13 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
         }
       }
       const endTime = time + hi;
+      // 最後の刻みは T_c を越えうるので、終わりの時刻で上限を確かめる（IV-08-C の D01）
+      if (endTime > params.maxTime) break;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });
       history.push(endTime, end, endEval);
+      // 終わりのサンプルも最大値の集計に含める（IV-08-C の D02）
+      if (endEval.normalForce > peak.force) peak = { force: endEval.normalForce, time: endTime };
+      if (endEval.approach > deepest.approach) deepest = { approach: endEval.approach, time: endTime };
       minVerticalForce = Math.min(minVerticalForce, endEval.force[1]);
       return ok(finish(model, end, endEval, endTime, kineticBefore, approachSpeed, peak, deepest, minVerticalForce, history));
     }
