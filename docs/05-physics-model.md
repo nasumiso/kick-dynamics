@@ -369,7 +369,7 @@ $m_{\text{eff},n}$ は本モデルの中で、接触点・法線・足の慣性�
 
 - 剛体：質量 $m_S$（P-34）、長さ $l_S$（P-35、膝関節中心 → 外果）、重心は膝から $\lambda_S l_S$（P-36）。
 - 物体座標：原点は重心、$z_s$ は下腿の軸（足首 → 膝の向き）。足首の点は $\mathbf r_{SJ}^{\text{body}} = (0,\ 0,\ -(1-\lambda_S)\,l_S)$、膝の点は $\mathbf r_{SK}^{\text{body}} = (0,\ 0,\ \lambda_S l_S)$。文献の端点（外果）を足首の関節の位置とみなす（近似）。
-- 慣性：$\mathbf I_S^{\text{body}} = m_S\,l_S^2\,\mathrm{diag}(\rho_x^2,\ \rho_y^2,\ \rho_z^2)$（$\rho$ は回転半径の比、P-37）。$y_s$ は既定の姿勢で足の $y_b$（内外の向き）に一致する（§6.15.3）。$\rho_y$ に L-12 の矢状面の値、$\rho_x$ に横断面の値、$\rho_z$ に長軸の値を当てる（軸の対応は仮定。下腿では $\rho_x$ と $\rho_y$ がほぼ等しく、影響は小さい）。
+- 慣性：$\mathbf I_S^{\text{body}} = m_S\,l_S^2\,\mathrm{diag}(\rho_x^2,\ \rho_y^2,\ \rho_z^2)$（$\rho$ は回転半径の比、P-37）。$y_s$ は既定の姿勢で足の $y_b$（内外の向き）に一致する（§6.15.3）。$\rho_y$ に L-12 の矢状面の値、$\rho_x$ に横断面の値、$\rho_z$ に長軸の値を当てる（軸の対応は仮定。下腿では $\rho_x$ と $\rho_y$ がほぼ等しく、影響は小さい）。慣性は対称正定値であること（足の §5.2 と同じ判定。段階の API に直接与える場合も入口で確かめ、そうでなければ `invalid-parameter`。2026-11-29、IV-09 の D02 で明記）。
 
 #### 6.15.3 初期状態（下腿の入力は既定の姿勢で隠す、spec 005 §7 の 5）
 
@@ -385,7 +385,7 @@ $m_{\text{eff},n}$ は本モデルの中で、接触点・法線・足の慣性�
 
 - **足首の並進（ペナルティ）**：食い違い $\mathbf g = \mathbf a_A - \mathbf a_S$（$\mathbf a_S = \mathbf x_S + R_S\mathbf r_{SJ}^{\text{body}}$）、その速度 $\dot{\mathbf g}$（2 点の速度の差）。足に $\mathbf F_J = -k_J\,\mathbf g - c_J\,\dot{\mathbf g}$ を $\mathbf a_A$ に、下腿に $-\mathbf F_J$ を $\mathbf a_S$ に働かせる（$k_J$・$c_J$ は P-42・P-43、数値上の値）。
 - **角運動量**：ばねの項 $-k_J\mathbf g$ は 2 つの作用点を結ぶ向きなので、全角運動量を変えない。減衰の項 $-c_J\dot{\mathbf g}$ は $\mathbf g$ と平行でなく、距離 $\lvert\mathbf g\rvert$ だけ離れた 2 点に働くので、全角運動量を $\int\mathbf g\times\mathbf F_J\,dt$ だけ変える（既定の値で相対 約 $5\times10^{-7}$。2026-11-29、P2-C3 の実装で確かめて明記）。拘束の誤差と同じ大きさの、ペナルティの近似による差。
-- **足首の回転**：足の相対姿勢 $q_{\text{rel}} = q_S^{-1}q_A$、既定の相対姿勢 $q_{\text{rel},0} = q_y(\theta_p)$、ずれ $q_e = q_{\text{rel}}\,q_{\text{rel},0}^{-1}$（下腿の物体座標の回転）。$q_e$ を $w \ge 0$ に符号をそろえ、回転ベクトル $\boldsymbol\theta_e$（$\lvert\boldsymbol\theta_e\rvert \le \pi$）にする。足にトルク $\boldsymbol\tau_J = -k_\theta\,R_S\boldsymbol\theta_e - c_\theta\,(\boldsymbol\omega_A - \boldsymbol\omega_S)$、下腿に $-\boldsymbol\tau_J$（$k_\theta$・$c_\theta$ は P-40・P-41）。回転のばねのエネルギーは $\tfrac12 k_\theta\lvert\boldsymbol\theta_e\rvert^2$（$\tfrac{d}{dt}\lvert\boldsymbol\theta_e\rvert = \hat{\boldsymbol\theta}_e\cdot R_S^{\mathsf T}(\boldsymbol\omega_A - \boldsymbol\omega_S)$ より、トルクはこのエネルギーの勾配）。$\boldsymbol\theta_e$ の $y_s$ 成分が底屈・背屈の向きのずれ。
+- **足首の回転**：足の相対姿勢 $q_{\text{rel}} = q_S^{-1}q_A$、既定の相対姿勢 $q_{\text{rel},0} = q_y(\theta_p)$、ずれ $q_e = q_{\text{rel}}\,q_{\text{rel},0}^{-1}$（下腿の物体座標の回転）。$q_e$ を $w \ge 0$ に符号をそろえ、回転ベクトル $\boldsymbol\theta_e$（$\lvert\boldsymbol\theta_e\rvert \le \pi$）にする。足にトルク $\boldsymbol\tau_J = -k_\theta\,R_S\boldsymbol\theta_e - c_\theta\,(\boldsymbol\omega_A - \boldsymbol\omega_S)$、下腿に $-\boldsymbol\tau_J$（$k_\theta$・$c_\theta$ は P-40・P-41）。回転のばねのエネルギーは $\tfrac12 k_\theta\lvert\boldsymbol\theta_e\rvert^2$（$\tfrac{d}{dt}\lvert\boldsymbol\theta_e\rvert = \hat{\boldsymbol\theta}_e\cdot R_S^{\mathsf T}(\boldsymbol\omega_A - \boldsymbol\omega_S)$ より、トルクはこのエネルギーの勾配）。$\boldsymbol\theta_e$ の $y_s$ 成分が底屈・背屈の向きのずれ。$\lvert\boldsymbol\theta_e\rvert = \pi$ ちょうど（$q_e$ の $w = 0$）では $q_e$ と $-q_e$ が同じ姿勢を表し、どちらを取るかで $\boldsymbol\theta_e$ とトルクの向きが反転する（エネルギーの勾配が一意でない）。実装は $w < 0$ のときだけ符号を反転し、$w = 0$ では計算した $q_e$ のまま使う。**この点での振る舞いは保証しない（暫定。2026-11-29、IV-09 の H01）**。その手前の $\pi/2$ で警告 `ankle-large-rotation` を付ける（§6.15.6）。
 - **膝（動かす場合）**：$\mathbf g_K = \mathbf x_S + R_S\mathbf r_{SK}^{\text{body}} - \mathbf k(t)$、下腿の膝の点に $\mathbf F_K = -k_J\,\mathbf g_K - c_J\,\dot{\mathbf g}_K$（足首と同じ $k_J$・$c_J$）。回転は拘束しない。
 
 #### 6.15.5 運動方程式
@@ -403,7 +403,7 @@ $m_{\text{eff},n}$ は本モデルの中で、接触点・法線・足の慣性�
 
 #### 6.15.7 出力と診断
 
-- §6.14.7 の出力に加え：接触の終わりの下腿の状態、足首の力 $\mathbf F_J$・トルク $\boldsymbol\tau_J$・ずれ $\boldsymbol\theta_e$（下腿の物体座標）・食い違い $\lvert\mathbf g\rvert$ の時間履歴、$\lvert\mathbf g\rvert$ と $\lvert\boldsymbol\theta_e\rvert$ の最大値、接触の終わりの $\boldsymbol\theta_e$（VAL-01 の底屈の角変位との比べに使う。合わせない）。膝を動かす場合は膝の力 $\mathbf F_K$ の履歴。
+- §6.14.7 の出力に加え：接触の終わりの下腿の状態、足首の力 $\mathbf F_J$・トルク $\boldsymbol\tau_J$・ずれ $\boldsymbol\theta_e$（下腿の物体座標）・食い違い $\lvert\mathbf g\rvert$ の時間履歴、食い違いの最大値（膝を動かす場合は $\lvert\mathbf g_K\rvert$ も含めた最大。履歴の食い違いの列は足首の $\lvert\mathbf g\rvert$ だけなので、この列から復元できるのは膝が自由な場合だけ）と $\lvert\boldsymbol\theta_e\rvert$ の最大値（どちらもサンプルの最大値、§6.14.7 と同じ）、接触の終わりの $\boldsymbol\theta_e$（VAL-01 の底屈の角変位との比べに使う。合わせない）。膝を動かす場合は膝の力 $\mathbf F_K$ の履歴。
 - エネルギーの収支：運動エネルギー（ボール・足・下腿）の変化 ＝ −ボールの減衰の仕事 − 摩擦の仕事 − 残ったばねのエネルギー（ボール・足首の回転・足首と膝の並進）− 足首の回転の減衰の仕事 − 足首・膝の並進の減衰の仕事 ＋ 重力の仕事 ＋ 膝を動かす仕事 $\int\mathbf F_K\cdot\mathbf v_K\,dt$（膝の点がばねを介して系に入れる仕事。ばねが膝の点を引く力は $-\mathbf F_K$）。各仕事は状態と同じ RK4 で積分する（§6.14.7 と同じ方法）。
 
 #### 6.15.8 極限と参考式
@@ -718,7 +718,7 @@ $C_D$（§7.3）と $C_L$（§7.4）は、定数・$S$ の折れ線・関数に�
 | $l_S$（P-35） | 0.1–1 m | 同上 |
 | $\lambda_S$（P-36） | $0 < \lambda_S < 1$ | 同上 |
 | $\rho_x,\ \rho_y,\ \rho_z$（P-37） | 各 $0 < \rho \le 1$ | 同上 |
-| $\mathbf r_{AJ}^{\text{body}}$（P-38） | 各成分 $\le 1$ m | 同上 |
+| $\mathbf r_{AJ}^{\text{body}}$（P-38） | 各成分 $-1$–$1$ m | 同上 |
 | $\theta_p$（P-39） | $0$–$\pi$ rad | 同上 |
 | $k_\theta$（P-40） | 0–$10^5$ N·m/rad | 同上 |
 | $c_\theta$（P-41） | 0–$10^3$ N·m·s/rad | 同上 |

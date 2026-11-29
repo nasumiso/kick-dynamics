@@ -182,6 +182,42 @@ describe('VER-L02 one-dimensional three-body chain', () => {
   }
 });
 
+// IV-09 の導出（derivation.md §7、reference.py）の閉形式の値と、実装の出力を直接比べる（IV-09-R の H05）。
+// k = 60000 N/m・k_J = 120000 N/m はモードを見やすくするための検証用の値で、既定の値ではない
+describe('VER-L02 against the IV-09 closed-form reference values', () => {
+  const L = { ankleInFoot: [0, 0, -foot.shape.dimensions[2] / 2] as Vec3, plantarflexion: Math.PI, rotationalStiffness: 0, rotationalDamping: 0 };
+  const k = 60000;
+  const kJ = 120000;
+  const cases = [
+    { name: 'undamped', beta: 0, tc: 0.007739461487885686, separating: 18.92821736475549, ball: 39.25724518991524, foot: 20.32902782515976, shank: 21.431819993083778, maxGap: 0.030947523366281572 },
+    { name: 'proportional damping β = 1e-4 s', beta: 1e-4, tc: 0.00770516721411949, separating: 17.531963453219202, ball: 38.28588791290416, foot: 20.753924459684953, shank: 21.402645204376352, maxGap: 0.02932510172424531 },
+  ];
+  for (const e of cases) {
+    it(e.name, () => {
+      const setup = makeSetup({ normal: NORMAL, footArm: headOn.arm, footOrientation: headOn.orientation, footPointVelocity: [25, 0, 0] });
+      const p = params({ gaugePressure: k / (2 * Math.PI * ball.radius), damping: e.beta * k, friction: 0, leg: leg({ ...L, jointStiffness: kJ, jointDamping: e.beta * kJ }) });
+      const r = solve(setup, p);
+      // 終わりの時刻は [t_c, t_c + 二分法の許容値] にある（05 §6.14.5）
+      expect(r.duration).toBeGreaterThanOrEqual(e.tc - 1e-12);
+      expect(r.duration).toBeLessThanOrEqual(e.tc + EVENT_TOLERANCE + 1e-12);
+      expect(r.endReason).toBe(e.beta === 0 ? 'separation' : 'force-zero');
+      // ボールは終わりで力が 0 なので、時刻の誤差の影響を受けない。RK4 の誤差の幅（**仮置き**）
+      expectClose(r.ballAfter.linearVelocity[0], e.ball, { relative: 1e-8, absolute: 0 });
+      // 足と下腿は、終わりでも足首のばねの力 |J| ≤ k_J·max|h|（減衰の項を含めて 1 割の余裕）で加速しているので、
+      // 時刻の誤差（≤ 二分法の許容値）の分だけ速度がずれる：|Δv| ≤ |J|/m · 許容値。根拠のある上限
+      const jointForceBound = 1.1 * kJ * e.maxGap;
+      const footTol = (jointForceBound / foot.mass) * EVENT_TOLERANCE;
+      const shankTol = (jointForceBound / SHANK_MASS) * EVENT_TOLERANCE;
+      expectClose(r.footAfter.linearVelocity[0], e.foot, { relative: 0, absolute: footTol });
+      expectClose(r.leg!.shankAfter.linearVelocity[0], e.shank, { relative: 0, absolute: shankTol });
+      expectClose(r.ballAfter.linearVelocity[0] - r.footAfter.linearVelocity[0], e.separating, { relative: 0, absolute: footTol + 1e-8 });
+      // サンプルの最大は連続の最大より最大 sup|h''|·Δt_c²/8（約 10⁻⁹ m）低くなりうる。RK4 の誤差（相対 約 10⁻⁸）と合わせた幅（**仮置き**）
+      expectClose(r.leg!.maxJointGap, e.maxGap, { relative: 0, absolute: 2e-9 });
+      expect(r.warnings).toContain('ankle-gap');
+    });
+  }
+});
+
 function mulVec6(m: Matrix, x: number[]): number[] {
   return m.map((row) => row.reduce((s, a, j) => s + a * x[j]!, 0));
 }
@@ -268,16 +304,21 @@ describe('VER-L03 rigid-ankle limit', () => {
     const p = params({ friction: 0 });
     const base = leg({ rotationalStiffness: 1e4, rotationalDamping: 1, jointStiffness: 1e7, jointDamping: 2e3 });
     const reference = solveMerged(setup, p, mergedBody(base));
-    const diffs = [1, 10, 100].map((lambda) => {
-      const r = solve(setup, {
-        ...p,
-        leg: {
-          ...base, rotationalStiffness: base.rotationalStiffness * lambda, rotationalDamping: base.rotationalDamping * lambda,
-          jointStiffness: base.jointStiffness * lambda, jointDamping: base.jointDamping * lambda,
-        },
-      });
-      return length(sub(r.ballAfter.linearVelocity, reference));
+    const stiffened = (lambda: number, timeStep: number) => solve(setup, {
+      ...p,
+      timeStep,
+      leg: {
+        ...base, rotationalStiffness: base.rotationalStiffness * lambda, rotationalDamping: base.rotationalDamping * lambda,
+        jointStiffness: base.jointStiffness * lambda, jointDamping: base.jointDamping * lambda,
+      },
     });
+    const lambdas = [1, 10, 100];
+    const diffs = lambdas.map((lambda) => length(sub(stiffened(lambda, p.timeStep).ballAfter.linearVelocity, reference)));
+    // 刻みの誤差を分ける（IV-09 の H02）：Δt_c を半分にした差（刻みの誤差の目安）と、1 つの剛体の解の刻みの誤差が、
+    // 極限への差より十分小さいこと（1/100 以下。**仮置き**）
+    const stepErrors = lambdas.map((lambda) => length(sub(stiffened(lambda, p.timeStep).ballAfter.linearVelocity, stiffened(lambda, p.timeStep / 2).ballAfter.linearVelocity)));
+    const referenceStepError = length(sub(reference, solveMerged(setup, { ...p, timeStep: p.timeStep / 2 }, mergedBody(base))));
+    for (let i = 0; i < lambdas.length; i++) expect(stepErrors[i]! + referenceStepError).toBeLessThan(diffs[i]! / 100);
     expect(diffs[1]!).toBeLessThan(diffs[0]!);
     expect(diffs[2]!).toBeLessThan(diffs[1]!);
   });
@@ -425,6 +466,14 @@ describe('VER-L12 selection, errors and warnings', () => {
   it('(a) the leg model is rejected with the kinematic wall', () => {
     const r = solveCompliantContact(obliqueSetup(), params({ leg: leg() }), 'kinematic-wall');
     expect(r.ok ? null : r.error.code).toBe('invalid-setting');
+  });
+
+  it('(d) rejects a symmetric shank inertia that is not positive definite (IV-09 D02)', () => {
+    // 対角は正だが固有値が −1・1・3（左上 2 次の主小行列式が −3）。負の回転の運動エネルギーの向きを持つ
+    const indefinite: Mat3 = [1, 2, 0, 2, 1, 0, 0, 0, 1];
+    const shank = { mass: SHANK_MASS, length: SHANK_LENGTH, centerOfMassFromKnee: LAMBDA, inertiaBody: indefinite };
+    const r = solveCompliantContact(obliqueSetup(), params({ leg: leg({ shank }) }), 'finite-mass');
+    expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
   });
 
   it('(b) ankle-gap when the penalty is soft, none with the default', () => {

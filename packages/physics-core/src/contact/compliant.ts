@@ -10,7 +10,7 @@
 //   脚がなければ、2a の計算は変えない（VER-L13）。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
 import type { BallParams, FootParams, RigidBodyState } from '../bodies/types';
-import { validateBall, validateFoot } from '../bodies/validate';
+import { isSymmetricPositiveDefinite, validateBall, validateFoot } from '../bodies/validate';
 import { inverse, mulVec, type Mat3 } from '../math/mat3';
 import {
   conjugate, derivative as quatDerivative, fromAxisAngle, multiply as quatMultiply, norm as quatNorm, normalize as normalizeQuat,
@@ -596,9 +596,7 @@ function validateLeg(leg: LegParameters): SimResult<void> {
   for (const [name, value, accept] of checks) {
     if (!(Number.isFinite(value) && accept(value))) return fail('invalid-parameter', `${name} is out of range (${value})`);
   }
-  const I = shank.inertiaBody;
-  const symmetric = I.every((x) => Number.isFinite(x)) && I[1] === I[3] && I[2] === I[6] && I[5] === I[7];
-  if (!symmetric || !(I[0] > 0 && I[4] > 0 && I[8] > 0)) return fail('invalid-parameter', 'shank inertia must be a finite symmetric positive-definite matrix');
+  if (!isSymmetricPositiveDefinite(shank.inertiaBody)) return fail('invalid-parameter', 'shank inertia must be a finite symmetric positive-definite matrix');
   return ok(undefined);
 }
 
