@@ -1,9 +1,10 @@
-// Phase 2a の VAL-06〜08 と VAL-01 の記録（specs/005-finite-contact、P2-B4）。
+// Phase 2a・2b の VAL-06〜08 と VAL-01 の記録（specs/005-finite-contact、P2-B4・P2-C5）。
 //
-// 使い方：node scripts/phase2-validation.mjs [節の番号 ...]（省略時はすべて）
+// 使い方：node scripts/phase2-validation.mjs [節の番号 ...]（省略時はすべて。1〜4 は 2a、5〜7 は 2b の脚のモデル）
 // - 依存を追加しないため、scripts/literature-validation.mjs と同じ方法（Node の型の除去と registerHooks）で Lab と Core の .ts を読み込む。
 // - パラメータは Lab の現在の既定（05 §10.2 の写し。P-30〜P-33 を含む）、設定は Lab の既定の計算設定に、有限時間の接触
 //   （contactModel 'compliant'）と接触の最大時間 T_c = 0.05 s（任意。接触 約 8 ms より十分長い）を加えたもの。
+//   2b は、さらに legModel 'free-knee'（既定の比べ）または 'driven-knee' を加える（P-34〜P-44 は Lab の既定）。
 // - 足の速さは、比べる文献の衝突前の足の速度（L-01・L-02・L-03）を接触点の足の速さとして入れる（対応づけの仮定。
 //   docs/reports/p2a-validation-report.md §2）。その他の入力は Lab の初期状態（ボールの真後ろ、足の仰角 10°）。
 // - 結果は Markdown の表で標準出力に書く。合否は付けない（TOL-D は未決定、06 §3）。
@@ -96,6 +97,37 @@ function table(title, label, rows) {
 
 const kPressure = P.ballGaugePressure.value;
 
+const FREE_KNEE = { ...COMPLIANT, legModel: 'free-knee' };
+const DRIVEN_KNEE = { ...COMPLIANT, legModel: 'driven-knee' };
+const toDeg = (x) => (x * 180) / Math.PI;
+
+const LEG_HEADER = '| 食い違いの最大 mm | 足首の回転の最大 ° | 終わりの θ_e の y_s 成分 °（底屈・背屈の向き） | 下腿の重心の速さの減少率 % | 警告 |';
+const LEG_RULE = '|---|---|---|---|---|';
+
+/** 脚のモデルの結果の行（2a の列に、脚の列を足す）。 */
+function legTable(title, label, rows) {
+  console.log(`\n### ${title}\n`);
+  console.log(`| ${label} ${HEADER} ${LEG_HEADER.slice(2)}`);
+  console.log(`|---${RULE}${LEG_RULE.slice(1)}`);
+  for (const [name, state, params, settings] of rows) {
+    const o = run(state, params, settings);
+    const base = contactCells(o, state.footSpeed);
+    if (!o.ok) { console.log(`| ${name} ${base}`); continue; }
+    const leg = o.value.contact.leg;
+    const warnings = o.value.warnings.map((w) => w.code).join('、') || 'なし';
+    if (leg === null) { console.log(`| ${name} ${base} — | — | — | — | ${warnings} |`); continue; }
+    const shankBefore = shankSpeedBefore(o);
+    const shankReduction = 100 * (1 - norm(leg.shankAfter.linearVelocity) / shankBefore);
+    console.log(`| ${name} ${base} ${f(leg.maxJointGap * 1e3, 4)} | ${f(toDeg(leg.maxAnkleRotation))} | ${f(toDeg(leg.ankleRotationAfter[1]))} | ${f(shankReduction, 1)} | ${warnings} |`);
+  }
+}
+
+/** 接触の開始の下腿の重心の速さ（05 §6.15.3：足と一緒に剛体として動く）。履歴の最初のサンプルから読む。 */
+function shankSpeedBefore(o) {
+  const v = o.value.contact.history.leg.shankLinearVelocity;
+  return Math.hypot(v[0], v[1], v[2]);
+}
+
 const sections = {
   1: () => {
     table('1. 文献の足の速さでの有限時間の接触（既定のパラメータ、有限質量の足）', '条件', KICKS.map(([name, v]) => [name, { ...K0, footSpeed: v }]));
@@ -143,6 +175,44 @@ const sections = {
     console.log('|---|---|');
     console.log(`| compliant | ${f((t1 - t0) / n, 1)} |`);
     console.log(`| impulse | ${f((t3 - t2) / n, 1)} |`);
+  },
+  5: () => {
+    // 2a（脚なし）・2b（膝は自由）・2b（膝を動かす）を、同じ足の速さで並べる
+    const rows = [];
+    for (const [name, v] of KICKS) {
+      const state = { ...K0, footSpeed: v };
+      rows.push([`${name}・2a`, state, P, COMPLIANT], [`${name}・2b 膝は自由`, state, P, FREE_KNEE], [`${name}・2b 膝を動かす`, state, P, DRIVEN_KNEE]);
+    }
+    legTable('5. 文献の足の速さでの 2a と 2b（既定のパラメータ、有限質量の足）', '条件', rows);
+  },
+  6: () => {
+    const L01B = { ...K0, footSpeed: 24.3 };
+    legTable('6a. 感度：既定の姿勢の底屈の角度 θ_p（P-39、仮置き）。L-01 B、膝は自由', 'θ_p °',
+      [30, 45, 60, 75, 90].map((a) => [`${a}`, L01B, withParam('anklePlantarflexion', deg(a)), FREE_KNEE]));
+    legTable('6b. 感度：足首の回転のばね k_θ（P-40、仮置き）。L-01 B、膝は自由', 'k_θ N·m/rad',
+      [0, 50, 200, 800, 3200].map((k) => [`${k}`, L01B, withParam('ankleRotationalStiffness', k), FREE_KNEE]));
+    legTable('6c. 感度：足首の回転の減衰 c_θ（P-41、仮置き）。L-01 B、膝は自由', 'c_θ N·m·s/rad',
+      [0, 0.5, 2, 8].map((c) => [`${c}`, L01B, withParam('ankleRotationalDamping', c), FREE_KNEE]));
+    legTable('6d. 感度：足首の点 r_AJ の x_b 成分（P-38、仮置き。z_b は 0.04 m のまま）。L-01 B、膝は自由', 'x_b m',
+      [-0.12, -0.08, -0.04, 0].map((x) => [f(x, 2), L01B, withParam('ankleInFoot', [x, 0, 0.04]), FREE_KNEE]));
+    legTable('6e. 感度：下腿の質量 m_S（P-34。慣性は同じ比で変わる）。L-01 B、膝は自由', 'm_S kg',
+      [1.58, 3.16, 6.32].map((m) => [f(m, 2), L01B, withParam('shankMass', m), FREE_KNEE]));
+    legTable('6f. 感度：ペナルティのばね k_J（P-42、数値上の値。c_J は減衰の比が一定になるように）。L-01 B、膝は自由', 'k_J N/m',
+      [1e7, 1e8, 1e9].map((k) => [k.toExponential(0), L01B, withParam('jointPenaltyDamping', 2e4 * Math.sqrt(k / 1e8), withParam('jointPenaltyStiffness', k)), FREE_KNEE]));
+    legTable('6g. 感度：足の仰角（既定は 10°）。L-01 B、膝は自由', '仰角 °', [0, 10, 20].map((e) => [`${e}`, { ...L01B, footElevation: deg(e) }, P, FREE_KNEE]));
+  },
+  7: () => {
+    console.log('\n### 7. 計算時間（接触を含む一括計算、L-01 B、有限質量の足、Node）\n');
+    const state = { ...K0, footSpeed: 24.3 };
+    console.log('| 脚のモデル | 1 回の平均 ms |');
+    console.log('|---|---|');
+    for (const [name, settings] of [['none（2a）', COMPLIANT], ['free-knee', FREE_KNEE], ['driven-knee', DRIVEN_KNEE]]) {
+      for (let i = 0; i < 3; i++) run(state, P, settings);
+      const n = 10;
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) run(state, P, settings);
+      console.log(`| ${name} | ${f((performance.now() - t0) / n, 1)} |`);
+    }
   },
 };
 
