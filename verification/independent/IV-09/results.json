@@ -1,0 +1,50 @@
+{
+  "parameters": {
+    "mB": 0.43,
+    "mA": 1.2,
+    "mS": 3.16,
+    "k": 60000.0,
+    "kJ": 120000.0,
+    "initial_velocity": [
+      0,
+      25,
+      25
+    ]
+  },
+  "eigenvalues_s2": [
+    88491.15655709371,
+    239018.41070814035
+  ],
+  "mode_gap_ratios": [
+    -1.0104372716383654,
+    0.4948352698721009
+  ],
+  "mode_initial_derivatives": [
+    8.21836671144546,
+    16.781633288554538
+  ],
+  "cases": [
+    {
+      "beta": 0,
+      "tc_s": 0.007739461487885686,
+      "separating_relative_m_s": 18.92821736475549,
+      "ball_velocity_m_s": 39.25724518991524,
+      "foot_velocity_m_s": 20.32902782515976,
+      "shank_velocity_m_s": 21.431819993083778,
+      "max_abs_gap_m": 0.030947523366281572,
+      "end_compression_m": -1.3877787807814457e-17,
+      "end_reason": "separation"
+    },
+    {
+      "beta": 0.0001,
+      "tc_s": 0.00770516721411949,
+      "separating_relative_m_s": 17.531963453219202,
+      "ball_velocity_m_s": 38.28588791290416,
+      "foot_velocity_m_s": 20.753924459684953,
+      "shank_velocity_m_s": 21.402645204376352,
+      "max_abs_gap_m": 0.02932510172424531,
+      "end_compression_m": 0.0017531963453219328,
+      "end_reason": "force-zero"
+    }
+  ]
+}

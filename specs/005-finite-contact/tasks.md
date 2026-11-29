@@ -1,6 +1,6 @@
 # 005 Phase 2 タスク（案）
 
-> 状態：P2-S00・P2-A0〜P2-A2・P2-B1・P2-B4 完了（2026-11-28）。P2-C1・P2-C3 完了（2026-11-29）。P2-C2（IV-09 の独立導出）は Codex が作業中。次は P2-C4（照合）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
+> 状態：P2-S00・P2-A0〜P2-A2・P2-B1・P2-B4 完了（2026-11-28）。P2-C1〜P2-C3 完了（2026-11-29）。次は P2-C4（IV-09 の照合）。受入条件は [spec.md](spec.md)（§8 は P2-A2 で確定）。A1 は 2026-11-25 に完了した。
 > 使い方は [001 の tasks.md](../001-kick-prototype/tasks.md) の「使い方」と同じ。
 
 ## P2-A 着手前の決定と仕様
@@ -70,7 +70,15 @@
 ### [x] P2-C1 05・06・04 の更新（2b の仕様、IV-09）
 - 経過（2026-11-28）：案を書いた。05 §6.15（仮定・下腿・初期状態・足首と膝の力・運動方程式・エラーと警告・出力・極限）、§10.2 の P-34〜P-44、§10.3 の範囲。06 §4.7 の VER-L01〜L13 と §9.4 の IV-09。04 §6 の API の草案（`legModel`、`ContactResult.leg`、履歴の脚の列、警告 `ankle-gap`・`ankle-large-rotation`）。ADR-0012（Proposed）。research の OQ-02 に追記。
 - 結果（2026-11-28）：人間が案のとおり承認（仮置きの値 P-38〜P-43、足は P-04 の 1.2 kg のまま、下腿は男性の基準）。ADR-0012 を Accepted にした。06 §9.2 の手順 1 を満たす。
-### [ ] P2-C2 Codex による独立導出（IV-09）
+### [x] P2-C2 Codex による独立導出（IV-09）
+- 結果（2026-11-28）：Codex（`gpt-6.1-sol`、推論の強さ `medium`、ローカルの `codex:codex-rescue`。実行記録で確認）が、コミット 1b66ab9 の仕様から `verification/independent/IV-09/` に導出資料を作った。Claude Code は中身を読んでいない（照合 P2-C4 まで）。受け取った疑義の要約：
+  - 並進のペナルティの減衰は一般の 3 次元の配置で偶力を生み、VER-L05 の無条件の角運動量の保存と両立しない（P2-C3 で 05 §6.15.4 に明記し、VER-L05 を $c_J = 0$ にした。照合で確かめる）。
+  - 回転のずれが π に達したときの軸の符号とトルクの扱いが未決定。
+  - 安定性の評価に、重心の換算質量だけでなく、回転・膝の拘束・減衰の速いモードを含める必要がある。
+  - 剛の極限の初期条件と、ずれが単調に減ることを要求できる条件が不明確。
+  - 診断値の最大の定義、足首の位置の範囲、spec の脚なしの極限の書き方が曖昧。
+  - 脚の速い振動で、刻みの中の最初の接触の終わりを見逃すおそれ。
+  - いずれも P2-C4 で照合と合わせて扱う。
 ### [x] P2-C3 Core の脚のモデルと VER（C2 と並行可）
 - 結果（2026-11-29）：
   - Core：`contact/compliant.ts` に脚のモデル（`CompliantContactParameters.leg`、`LegParameters`・`ShankParams`、`ContactResult.leg`・`ContactHistory.leg`、警告 `ankle-gap`・`ankle-large-rotation`）。`simulateKick` に `legModel`（省略は `none`）、P-34〜P-44（`ParameterSet`）、範囲（`ranges.ts`。`AcceptedRange` に `maxExclusive` を追加）。外部依存なし。脚なしの 2a の計算は変えていない（VER-L13、`scripts/phase2-validation.mjs` の出力がバイト単位で一致）。
