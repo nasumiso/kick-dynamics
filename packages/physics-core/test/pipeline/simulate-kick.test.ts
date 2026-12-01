@@ -428,6 +428,16 @@ describe('simulateKick with the compliant contact (Phase 2a, 05 §6.14)', () => 
     expect(omitted.contact).toBeNull();
   });
 
+  it('P-25 and P-28 are required only by the impulse impacts (foot or ground) (05 §10.3, PR #34 review)', () => {
+    const p = { ...withValue('tangentialSpeedThreshold', null), diagnosticRelativeTolerance: { ...parameters.diagnosticRelativeTolerance, value: null } };
+    const stopAtGround: SimulationSettings = { ...compliant, ground: 'stop-at-first-contact' };
+    expect(simulateKick(input, p, stopAtGround).ok).toBe(true);
+    for (const s of [compliant, { ...settings, ground: 'stop-at-first-contact' } as SimulationSettings]) {
+      const r = simulateKick(input, p, s);
+      expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
+    }
+  });
+
   it('VER-K14: the trajectory starts at t_c with the ball state at the end of the contact', () => {
     const result = run(input, parameters, compliant);
     expect(result.contactModel).toBe('compliant');

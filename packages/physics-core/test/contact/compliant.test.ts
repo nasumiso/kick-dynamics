@@ -366,6 +366,25 @@ describe('VER-K12 start, end, errors and warnings', () => {
     expect(enough.duration).toBeLessThanOrEqual(exact.tc + 2e-9);
   });
 
+  it('a contact that ends just before T_c inside the last step succeeds (PR #34 review)', () => {
+    // 真の終わり t_c が T_c の直前（二分法の許容値より近い）。最後の刻みを T_c までに縮めるので、終わりの時刻は T_c を越えない
+    const p = params({ friction: 0 });
+    const exact = oneDimensional(stiffness(p), DAMPING, ball.mass, 25);
+    for (const margin of [1e-11, 1e-10, 3e-10, 6e-10]) {
+      const maxTime = exact.tc + margin;
+      const r = solveCompliantContact(headOnSetup(25), { ...p, maxTime }, 'kinematic-wall');
+      expect(r.ok ? r.value.duration : r.error.code).toBeLessThanOrEqual(maxTime);
+      expect(r.ok && r.value.duration).toBeGreaterThanOrEqual(exact.tc - 1e-12);
+    }
+  });
+
+  it('the foot dimensions are validated with the kinematic wall too (PR #34 review)', () => {
+    for (const dimensions of [[Number.NaN, 0.1, 0.08], [0.26, -0.1, 0.08]] as Vec3[]) {
+      const r = solveCompliantContact(headOnSetup(25), params({ foot: { ...foot, shape: { kind: 'box', dimensions } } }), 'kinematic-wall');
+      expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
+    }
+  });
+
   it('δ_max and the peak force are the maxima of the returned history, including the end sample (IV-08-C D02)', () => {
     // 粗い刻みで、最大が終わりのサンプルにくる構成（精度の例ではない）
     const coarse = params({

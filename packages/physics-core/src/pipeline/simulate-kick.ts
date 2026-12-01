@@ -124,8 +124,10 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
         p.ankleRotationalStiffness, p.ankleRotationalDamping, p.jointPenaltyStiffness, p.jointPenaltyDamping, p.jointGapThreshold,
       ]),
     p.friction, p.gravity, p.timeStep, p.wind,
-    p.tangentialSpeedThreshold, p.rollReferenceThreshold, p.diagnosticRelativeTolerance,
+    p.rollReferenceThreshold,
   ];
+  // P-25・P-28 は瞬間衝突（足とボール、地面）だけに使う。有限時間の接触で最初の接地で終わるなら要求しない（05 §10.3、PR #34 のレビュー）
+  if (contactModelOf(settings) === 'impulse' || settings.ground === 'bounce-and-roll') entries.push(p.tangentialSpeedThreshold, p.diagnosticRelativeTolerance);
   // 縮退判定の閾値は、対応する力項を使うときだけ要求する（PR #12 のレビュー）。
   // P-27 は要求しない：未決定ならスピン成分を定義不能（null）とする（computeMetrics）。
   const f = settings.forces;

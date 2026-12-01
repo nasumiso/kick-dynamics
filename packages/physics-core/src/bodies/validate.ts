@@ -58,6 +58,11 @@ export function validateFoot(foot: FootParams): SimResult<void> {
   if (!isSymmetricPositiveDefinite(foot.inertiaBody)) {
     return fail('invalid-parameter', 'foot inertia tensor must be finite, symmetric and positive definite');
   }
+  return validateFootDimensions(foot);
+}
+
+/** 足の直方体の寸法（P-06）が正の有限値。接触点の計算と面の判定に使うので、無限質量の足でも確かめる。 */
+export function validateFootDimensions(foot: FootParams): SimResult<void> {
   const dims = foot.shape.dimensions;
   if (!isFiniteVec3(dims) || !dims.every((d) => d > 0)) {
     return fail('invalid-parameter', `foot dimensions must be finite and positive (${dims.join(', ')})`);

@@ -10,7 +10,7 @@
 //   脚がなければ、2a の計算は変えない（VER-L13）。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
 import type { BallParams, FootParams, RigidBodyState } from '../bodies/types';
-import { isSymmetricPositiveDefinite, validateBall, validateFoot } from '../bodies/validate';
+import { isSymmetricPositiveDefinite, validateBall, validateFoot, validateFootDimensions } from '../bodies/validate';
 import { inverse, mulVec, type Mat3 } from '../math/mat3';
 import {
   conjugate, derivative as quatDerivative, fromAxisAngle, multiply as quatMultiply, norm as quatNorm, normalize as normalizeQuat,
@@ -714,10 +714,9 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   if (!valid.ok) return valid;
   const kinematic = footModel === 'kinematic-wall';
   if (kinematic && params.leg !== undefined) return fail('invalid-setting', 'the leg model requires the finite-mass foot (05 §6.15.1)');
-  if (!kinematic) {
-    const foot = validateFoot(params.foot);
-    if (!foot.ok) return foot;
-  }
+  // 無限質量の足では質量・慣性を使わないが、寸法は接触点と面の判定に使う（PR #34 のレビュー）
+  const foot = kinematic ? validateFootDimensions(params.foot) : validateFoot(params.foot);
+  if (!foot.ok) return foot;
   if (!isFiniteSetup(setup)) return fail('invalid-input', 'the impact setup contains a non-finite value');
   const orientationNorm = quatNorm(setup.foot.orientation);
   if (!(Number.isFinite(orientationNorm) && orientationNorm > 0)) {
@@ -772,15 +771,18 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   const maxSteps = Math.ceil(params.maxTime / dt);
   let time = 0;
   for (let step = 1; step <= maxSteps; step++) {
-    const next = rk4(model, state, dt);
+    // 最後の刻みは T_c までに縮める（終わりの時刻が T_c を越えない。PR #34 のレビュー）
+    const h = Math.min(dt, params.maxTime - time);
+    if (!(h > 0)) break; // T_c / Δt_c が整数のとき、丸めで残る長さ 0 の刻み
+    const next = rk4(model, state, h);
     const c = evaluateContact(model, next.ball, next.foot);
     if (hasEnded(c)) {
       // 二分法（05 §7.7 と同じ。区間の右端を採る）
       let lo = 0;
-      let hi = dt;
+      let hi = h;
       let end = next;
       let endEval = c;
-      const maxIterations = Math.ceil(Math.log2(dt / params.eventTimeTolerance));
+      const maxIterations = Math.ceil(Math.log2(h / params.eventTimeTolerance));
       for (let i = 0; i < maxIterations && hi - lo > params.eventTimeTolerance; i++) {
         const mid = (lo + hi) / 2;
         const trial = rk4(model, state, mid);
@@ -794,8 +796,6 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
         }
       }
       const endTime = time + hi;
-      // 最後の刻みは T_c を越えうるので、終わりの時刻で上限を確かめる（IV-08-C の D01）
-      if (endTime > params.maxTime) break;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });
       history.push(endTime, end, endEval);
       const endLeg = sampleLeg(end);
@@ -805,9 +805,9 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
       minVerticalForce = Math.min(minVerticalForce, endEval.force[1]);
       return ok(finish(model, end, endEval, endTime, kineticBefore, approachSpeed, peak, deepest, minVerticalForce, history, endLeg, legStats));
     }
-    if (!onFace(model, next.foot, c)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: time + dt });
+    if (!onFace(model, next.foot, c)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: time + h });
     state = next;
-    time = step * dt;
+    time = step === maxSteps ? params.maxTime : step * dt;
     history.push(time, state, c);
     sampleLeg(state);
     if (c.normalForce > peak.force) peak = { force: c.normalForce, time };
