@@ -4,8 +4,9 @@ import type { KickMetrics } from '@kick-dynamics/physics-core';
 import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
-import { diagnosticsRows, metricsRows, WARNING_LABELS, type ResultRow } from '../../src/simulation/result-rows';
-import { runKick } from '../../src/simulation/run-kick';
+import { contactRows, diagnosticsRows, metricsRows, WARNING_LABELS, type ResultRow } from '../../src/simulation/result-rows';
+import { DEFAULT_SIMULATION_SETTINGS, describeKickError, runKick } from '../../src/simulation/run-kick';
+import { withContactModel } from '../../src/ui/settings-panel';
 
 const byKey = (rows: ResultRow[]) => new Map(rows.map((r) => [r.key, r]));
 
@@ -76,5 +77,63 @@ describe('impact diagnostics rows (AC-12)', () => {
     if (!outcome.ok) throw new Error(outcome.reason);
     const rows = byKey(diagnosticsRows(outcome.result.impact!, [{ stage: 'impact', code: 'energy-increase' }]));
     expect(rows.get('warnings')).toMatchObject({ display: WARNING_LABELS['energy-increase'], si: 'energy-increase' });
+  });
+});
+
+describe('finite-time contact diagnostics rows (P2-D1)', () => {
+  const run = (legModel: 'none' | 'free-knee', state = INITIAL_KICK_STATE) => {
+    const outcome = runKick(state, DEFAULT_PARAMETER_SET, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', legModel));
+    if (!outcome.ok) throw new Error(outcome.reason);
+    return outcome.result;
+  };
+
+  it('shows the contact time, the approach (not as deformation), the peak force, e* and the energy balance', () => {
+    const result = run('none');
+    const contact = result.contact!;
+    const rows = byKey(contactRows(contact, result.warnings));
+    expect(rows.get('contactDuration')!.display).toBe(`${(contact.duration * 1000).toFixed(2)} ms`);
+    const approach = rows.get('maxApproach')!;
+    expect(approach.label).toContain('接近量');
+    expect(approach.label).toContain('変形ではない');
+    expect(approach.display.startsWith(`${(contact.maxApproach * 1000).toFixed(1)} mm`)).toBe(true);
+    expect(rows.get('peakNormalForce')!.si.startsWith(`${contact.peakNormalForce.toFixed(2)} N`)).toBe(true);
+    expect(rows.get('effectiveRestitution')!.display).toBe(contact.effectiveRestitution.toFixed(3));
+    expect(rows.get('kineticEnergy')!.display).toBe(`${contact.energy!.kineticBefore.toFixed(2)} → ${contact.energy!.kineticAfter.toFixed(2)} J`);
+    expect(rows.has('maxAnkleRotation')).toBe(false);
+    // 既定の入力では ground-push の警告が出る（P2-B4）。表示名で並べる。
+    expect(rows.get('warnings')!.display).toContain(WARNING_LABELS['ground-push']);
+  });
+
+  it('adds the leg rows when the leg model is used', () => {
+    const result = run('free-knee');
+    const leg = result.contact!.leg!;
+    const rows = byKey(contactRows(result.contact!, result.warnings));
+    expect(rows.get('maxAnkleRotation')!.display).toBe(`${(leg.maxAnkleRotation * 180 / Math.PI).toFixed(1)}°`);
+    expect(rows.get('kneeDriveWork')!.display).toBe('0.00 J'); // 膝は自由
+    expect(rows.get('kineticEnergy')!.label).toContain('下腿を含む');
+    // 膝を動かす場合の最大は膝の食い違いを含む（05 §6.15.7）。表示名がそれと矛盾しない。
+    expect(rows.get('maxJointGap')!.label).toContain('膝を動かすときは膝を含む');
+  });
+
+  it('says why the leg model cannot run with the impulse model or the infinite-mass foot', () => {
+    const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET,
+      withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.error.code).toBe('invalid-setting');
+    expect(outcome.reason).toContain('有限質量の足');
+    expect(describeKickError({ code: 'contact-off-face', message: 'm' })).toContain('接触面の外');
+  });
+});
+
+describe('contact model settings (P2-D1)', () => {
+  it('keeps the default settings unchanged for the impulse model, and adds T_c and the leg model for the compliant model', () => {
+    expect(withContactModel(DEFAULT_SIMULATION_SETTINGS, 'impulse', 'free-knee')).toEqual(DEFAULT_SIMULATION_SETTINGS);
+    expect(DEFAULT_SIMULATION_SETTINGS.contactModel).toBeUndefined(); // Lab の既定は瞬間衝突（P2-D2 まで）
+    const compliant = withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'none');
+    expect(compliant).toEqual({ ...DEFAULT_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05 });
+    const leg = withContactModel(compliant, 'compliant', 'driven-knee');
+    expect(leg.legModel).toBe('driven-knee');
+    expect(withContactModel(leg, 'impulse', 'none')).toEqual(DEFAULT_SIMULATION_SETTINGS);
   });
 });

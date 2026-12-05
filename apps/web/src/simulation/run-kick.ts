@@ -35,6 +35,14 @@ export function describeKickError(error: SimError): string {
       return `パラメータが未決定または範囲外のため、キックを実行しませんでした：${error.message}`;
     case 'impact-unsolvable':
       return `この接触条件では衝突を解けないため、キックを実行しませんでした：${error.message}`;
+    case 'invalid-setting':
+      return `計算の設定の組み合わせが使えないため、キックを実行しませんでした（脚のモデルは、有限時間の接触と有限質量の足のときだけ使えます）：${error.message}`;
+    case 'contact-off-face':
+      return `接触中に作用点が足の接触面の外に出たため、結果を出しませんでした（辺・角の接触は対象外、05 §6.14.6）：${error.message}`;
+    case 'contact-did-not-end':
+      return `接触が最大時間までに終わらなかったため、結果を出しませんでした（05 §6.14.5）：${error.message}`;
+    case 'contact-unstable':
+      return `接触の計算が発散したため、結果を出しませんでした（05 §6.14.5）：${error.message}`;
     default:
       return `キックを実行できませんでした（${error.code}）：${error.message}`;
   }

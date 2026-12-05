@@ -212,9 +212,9 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **`ContactHistory`**（配列の構造体、`Float64Array`。`Trajectory` と同じ考え方）：`time`、`normalForce`、`tangentialForce`（3N）、`approach`（$\delta$）、`contactPoint`（3N）、ボールと足の位置・速度・姿勢・角速度。サンプルは各 $\Delta t_c$ と終わりの時刻。
   - **`KickSimulationResult`**：`contactModel` と `contact: ContactResult | null` を加え、`impact` は `ImpactResult | null` にする（`compliant` では null）。`trajectory` の時刻は $t_c$ から始まる（VER-K14）。測定値は接触の終わりの状態から求める（05 §9）。
   - **エラー**：`SimErrorCode` に `contact-off-face`・`contact-did-not-end`・`contact-unstable`（計算の発散。2026-12-05、PR #34 のレビューで追加）を加える（05 §6.14.5・§6.14.6）。
-  - **結果の JSON**（ADR-0006）：`contactModel`・`contact`（`history` を数値の配列にしたもの）を加え、`schemaVersion` を 2 に上げる（P2-D1）。それまでの版 1 は瞬間衝突の結果だけを出力し、有限時間の接触の結果（`impact` が null）は受け付けない（同じ版で `impact` が null になると利用側が見分けられない。2026-12-05、PR #34 のレビューで、P2-B2 の「`impact` を null 可にする」を改めた。Lab は P2-D1 まで有限時間の接触を選べない）。
+  - **結果の JSON**（ADR-0006、版 2。P2-D1 で実装、2026-12-06）：`result` に `contactModel` と `contact` を加え、`schemaVersion` を 2 に上げた。瞬間衝突では `impact` が値で `contact` が null、有限時間の接触では `impact` が null で `contact` が値（`contactModel` でも見分けられる）。`contact` は `ContactResult` の `history` 以外をそのまま書き、`history` は `ContactHistory` の各列（`Float64Array`）を同じ名前の数値の配列にして `sampleCount` を加えたもの（並び・単位は `ContactHistory` と同じ。間引かない）。版 1 は瞬間衝突の結果だけを表し、有限時間の接触の結果は受け付けなかった（同じ版で `impact` が null になると利用側が見分けられないため。2026-12-05、PR #34 のレビュー）。
   - **接触中の重力**：飛翔の重力の ON/OFF（`forces.gravity`）に従う。
-  - **計算量**：$\Delta t_c = 10^{-6}$ s で接触 約 8 ms は約 8000 ステップ。P2-B2 の計測（2026-11-28、開発機の Node、vitest の中）で、偏心・摩擦ありの接触 1 回が約 40 ms。飛翔と合わせて NFR-08（100 ms）の中だが余裕は小さい。ブラウザでの計測は P2-D1（OQ-18）。
+  - **計算量**：$\Delta t_c = 10^{-6}$ s で接触 約 8 ms は約 8000 ステップ。P2-B2 の計測（2026-11-28、開発機の Node、vitest の中）で、偏心・摩擦ありの接触 1 回が約 40 ms。飛翔と合わせて NFR-08（100 ms）の中だが余裕は小さい。ブラウザでの計測は P2-D1 で行った（§7 の計測、OQ-18）。
 - 脚のモデル（Phase 2b、05 §6.15。P2-C1 で決定、2026-11-28。名前は P2-C3 で確定、2026-11-29）：
   - **選び方**：`SimulationSettings` に `legModel?: 'none' | 'free-knee' | 'driven-knee'`（省略は `none`）を加える。`none` 以外は `contactModel: 'compliant'` と有限質量の足（`footModel: 'finite-mass'`）のときだけ受け付け、それ以外は `invalid-setting`。下腿の入力は `KickInput` に加えない（既定の姿勢、05 §6.15.3、spec 005 §7 の 5）。
   - **パラメータ**：`ParameterSet` に P-34〜P-44 を加える。`legModel` が `none` なら要求しない。範囲は 05 §10.3。
@@ -222,7 +222,7 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **`ContactResult`**：`leg: LegContactResult | null` を加える（脚なしでは null）。`LegContactResult`：`shankAfter`、`maxJointGap`、`maxAnkleRotation`、`ankleRotationAfter`（$\boldsymbol\theta_e$、下腿の物体座標）、`energy`（`LegEnergyBalance`：足首の回転・並進のばねのエネルギー、足首の回転・並進の減衰の仕事、膝を動かす仕事）。`ContactEnergyBalance` の運動エネルギーと重力の仕事は、脚があるとき下腿を含む。
   - **`ContactHistory`**：`leg: LegHistory | null`（脚なしでは null）。`LegHistory`：`ankleForce`（3N）、`ankleTorque`（3N）、`ankleRotation`（3N）、`jointGap`（N）、`kneeForce`（3N、膝が自由なら 0）、下腿の位置・速度・姿勢・角速度。
   - **警告**：`ContactWarning` に `ankle-gap`・`ankle-large-rotation` を加える（05 §6.15.6）。
-  - **結果の JSON**：`contact.leg` と履歴の脚の列を加える。`schemaVersion` 2 の中に含める（P2-D1）。
+  - **結果の JSON**：`contact.leg`（`LegContactResult`）と、履歴の脚の列 `contact.history.leg`（`LegHistory` の各列を数値の配列にしたもの、脚なしでは null）を、`schemaVersion` 2 の中に含めた（P2-D1）。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
 
@@ -237,6 +237,10 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
 
 - スローモーション・リプレイは再生クロックの操作だけで実現し、再計算しない。
 - Phase 1 の衝突は瞬間的なため、衝突の瞬間に「接触している時間」は存在しない。衝突前の足の接近アニメーションを表示する場合、それは**演出であり物理計算に影響しない**ことを UI で区別する（表示方法は未決定）。
+- **有限時間の接触の再生**（P2-D1、2026-12-06）：再生の時間軸は時刻 0（接触の開始）から軌道の最後まで。$0 \le t < t_c$ はボール・足・下腿を接触の履歴（`ContactHistory`）から、$t \ge t_c$ はボールを軌道から補間する（$t_c$ で両者は同じ状態）。接触中（約 7 ms）は、通常の再生速度とは別の「接触中の再生速度」（1/100・1/300・1/1000 倍、または通常と同じ。既定 1/300 倍で約 2 s）で再生クロックを進める。表示だけの値で、計算結果は変わらない（VER-S04 と同じ考え方）。接触の後の足・下腿は計算していないため描かない。下腿は長さ $l_S$（P-35）の円柱で描くが、太さは表示上の仮の値（物理の下腿は形を持たない、05 §6.15.2）。
+- **接触の時間グラフ**（P2-D1）：法線力 $F_n$、接線力の大きさ、脚があれば足首の力の大きさ（N）と、接近量 $\delta$（mm）を SVG の折れ線で描き、再生時刻に縦線を出す。描画は最大 600 点に間引くが、最初・最後と $F_n$・$\delta$ の最大のサンプルは残す。接近量はボールの変形として表示しない（spec 005 §4.7、AC-P2-06）。
+- **前回の軌道の重ね描き**（FR-22 の最小版、P2-D1、2026-12-06）：いま再生している結果ではない、最も新しい成功したキックの軌道 1 本を、薄い紫の破線で重ねる（再生中は 1 つ前の成功、初期位置に戻した後・キックが失敗した後は最も新しい成功）。表示の設定で ON/OFF（既定 ON）。表示だけで、`Trajectory` と結果の JSON には影響しない。軌道（$t_c$ 以降）だけを描き、接触中のボールの移動は描かない。重ねる軌道が変わるたびに、前の線のジオメトリとマテリアルを解放する。
+- **キックが失敗したとき**（P2-D1）：前回の再生の状態（再生クロック・結果・軌道の表示とその GPU の資源）を捨て、ボールを初期位置に戻す。結果パネル・グラフを消したのに前回の軌道が再生され続けないようにする。
 - 実行スレッド：Phase 1 はメインスレッドで計算する（決定、2026-10-21、[OQ-18](research/references-and-open-questions.md)、[ADR-0007](decisions/0007-main-thread-simulation.md)。下の計測にもとづく）。`Trajectory` を型付き配列にしておくと Worker からの転送が容易になる。
 - **計測**（T1.5-07、2026-10-21）：キック 1 回の計算時間を計測した。
   - 計測方法：`node scripts/measure-kick.mjs`。Lab の既定のパラメータセットと計算設定を使い、Δt = 0.005 s（条件 H だけ Δt を変える）。
@@ -245,7 +249,8 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - Δt = 0.005 s で最も長い条件：05 §10.3 の上限の最大時間 120 s で、横回転のため停止しない入力（24 015 サンプル）。Node で中央値 19 ms・最大 22 ms、Chrome で中央値 17 ms・最大 25 ms。
   - 05 §10.3 のステップ数の上限（maxTime / Δt = 10⁶、Δt = 1.2×10⁻⁴ s、1 000 015 サンプル）：Node で中央値 0.84 s・最大 1.08 s（PR #20 のレビューで追加）。NFR-08 の仮置きの目標（100 ms）を満たさない。NFR-08 の対象は Lab の既定の設定（Δt = P-18 の値、最大時間 120 s 以下）に限り、この条件は対象外とした（2026-10-21、人間が決定）（ADR-0007）。
   - 条件ごとの表は tasks T1.5-07 にある。
-  - 測っていないもの：描画、DOM の更新、結果の JSON への変換。
+  - 測っていないもの（T1.5-07）：描画、DOM の更新、結果の JSON への変換。
+  - **有限時間の接触**（P2-D1、2026-12-06）：Lab の既定の入力・パラメータで、一括計算 1 回を計測した。ヘッドレス Chrome 158（Apple M1、Vite の開発サーバーのページ、ウォームアップ 1 回の後 30 回）で、中央値／最大は、瞬間衝突 3.7／10.3 ms、有限時間の接触（脚なし）23.9／34.0 ms、脚あり・膝は自由 53.0／57.7 ms、膝を動かす 54.8／59.6 ms。最初の 1 回は 13〜61 ms。いずれも NFR-08 の仮置きの目標（100 ms）の中で、メインスレッドのまま（ADR-0007）。結果の JSON への変換は、別に 23〜48 ms かかる（保存の操作のときだけ）。計測は使い捨てのスクリプト（Playwright は npx のキャッシュのもので、プロジェクトの依存には加えていない）。描画・DOM の更新は測っていない。
 - 将来のゲームでリアルタイムに逐次計算する場合は、固定刻みのアキュムレータ方式（描画フレームごとに必要な数だけ固定刻みで進める）を候補とする。
 
 ## 8. 座標系と単位の境界
