@@ -2,6 +2,7 @@
 // 範囲はすべて仮置き（2026-10-19、人間が承認）。目的は、極端な値による桁あふれと入力の誤りを入口でまとめて
 // 防ぐことだけで（packages/physics-core/AGENTS.md）、現実のキックの値の範囲を表すものではない。
 // 範囲外は補正・切り詰めをせずに SimResult のエラーで返す。
+import { MAX_CONTACT_STEPS } from '../contact/compliant';
 
 /** 閉区間 [min, max]。minExclusive なら (min, max]。 */
 export interface AcceptedRange {
@@ -85,7 +86,7 @@ export const ACCEPTED_RANGES = {
   /** 接触の最大時間 T_c s */
   contactMaxTime: { min: 0, max: 1, minExclusive: true },
   /** 接触のステップ数 T_c / Δt_c */
-  contactStepCount: { min: 0, max: 1e7 },
+  contactStepCount: { min: 0, max: MAX_CONTACT_STEPS },
 } as const satisfies Record<string, AcceptedRange>;
 
 /** 有限で、範囲に含まれるか。 */

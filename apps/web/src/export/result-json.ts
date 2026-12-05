@@ -20,8 +20,8 @@ export interface ResultFile {
   readonly parameters: ParameterSet;
   readonly settings: SimulationSettings;
   readonly result: {
-    /** 瞬間衝突の結果（有限時間の接触では null。接触の結果の出力は P2-D1 で加える） */
-    readonly impact: ImpactResult | null;
+    /** 瞬間衝突の結果。版 1 は瞬間衝突の結果だけを出力する（有限時間の接触の結果は P2-D1 で版 2 として加える） */
+    readonly impact: ImpactResult;
     readonly metrics: KickMetrics;
     readonly warnings: readonly KickWarning[];
     readonly trajectory: {
@@ -42,7 +42,14 @@ export interface ResultFile {
   };
 }
 
+/**
+ * 結果をファイルの形にする。版 1 の形式は瞬間衝突の結果だけを表せるので、有限時間の接触の結果は受け付けない
+ * （同じ版で impact が null になると、利用側が見分けられない。ADR-0006、PR #34 のレビュー）。Lab は P2-D1 まで有限時間の接触を選べない。
+ */
 export function toResultFile(result: KickSimulationResult, exportedAt: Date): ResultFile {
+  if (result.impact === null) {
+    throw new Error(`result schema version ${RESULT_SCHEMA_VERSION} cannot represent the ${result.contactModel} contact model (added in P2-D1)`);
+  }
   const t = result.trajectory;
   return {
     schema: RESULT_SCHEMA,

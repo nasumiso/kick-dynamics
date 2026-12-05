@@ -385,6 +385,19 @@ describe('VER-K12 start, end, errors and warnings', () => {
     }
   });
 
+  it('(f) a zero ball orientation is rejected before the integration (PR #34 review)', () => {
+    const setup = headOnSetup(25);
+    for (const model of ['kinematic-wall', 'finite-mass'] as const) {
+      const r = solveCompliantContact({ ...setup, ball: { ...setup.ball, orientation: [0, 0, 0, 0] } }, params(), model);
+      expect(r.ok ? null : r.error.code, model).toBe('invalid-input');
+    }
+  });
+
+  it('(g) the stage API rejects more than 10⁷ contact steps, as the pipeline does (PR #34 review)', () => {
+    const r = solveCompliantContact(headOnSetup(25), params({ timeStep: 1e-10, maxTime: 0.01 }), 'kinematic-wall');
+    expect(r.ok ? null : r.error.code).toBe('invalid-setting');
+  });
+
   it('δ_max and the peak force are the maxima of the returned history, including the end sample (IV-08-C D02)', () => {
     // 粗い刻みで、最大が終わりのサンプルにくる構成（精度の例ではない）
     const coarse = params({

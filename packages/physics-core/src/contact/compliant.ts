@@ -560,6 +560,9 @@ function onFace(model: Model, foot: RigidBodyState, c: ContactEvaluation): boole
   return Math.abs(local[0]) <= lx / 2 && Math.abs(local[1]) <= ly / 2;
 }
 
+/** 接触のステップ数 T_c / Δt_c の上限（05 §10.3、仮置き）。パイプラインの範囲（pipeline/ranges.ts）もこの値を使う */
+export const MAX_CONTACT_STEPS = 1e7;
+
 function validate(params: CompliantContactParameters): SimResult<void> {
   const ball = validateBall(params.ball);
   if (!ball.ok) return ball;
@@ -577,6 +580,9 @@ function validate(params: CompliantContactParameters): SimResult<void> {
   if (!(Number.isFinite(params.maxTime) && params.maxTime > 0)) return fail('invalid-setting', `contact max time T_c must be finite and positive (${params.maxTime})`);
   const tol = params.eventTimeTolerance;
   if (!(Number.isFinite(tol) && tol > 0)) return fail('invalid-setting', `event time tolerance must be finite and positive (${tol})`);
+  // 段階の API でも、パイプラインと同じステップ数の上限を確かめる（履歴の確保で桁あふれしない。05 §10.3、PR #34 のレビュー）
+  const steps = params.maxTime / params.timeStep;
+  if (!(steps <= MAX_CONTACT_STEPS)) return fail('invalid-setting', `contact step count T_c / Δt_c is out of range (${steps})`);
   if (params.leg !== undefined) return validateLeg(params.leg);
   return ok(undefined);
 }
@@ -764,9 +770,12 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   const foot = kinematic ? validateFootDimensions(params.foot) : validateFoot(params.foot);
   if (!foot.ok) return foot;
   if (!isFiniteSetup(setup)) return fail('invalid-input', 'the impact setup contains a non-finite value');
-  const orientationNorm = quatNorm(setup.foot.orientation);
-  if (!(Number.isFinite(orientationNorm) && orientationNorm > 0)) {
-    return fail('invalid-input', `foot orientation must be a finite non-zero quaternion (norm ${orientationNorm})`);
+  // ボール・足の姿勢は回転を表す必要がある（零四元数は正規化できない。solveImpact と同じ。PR #34 のレビュー）
+  for (const [name, body] of [['ball', setup.ball], ['foot', setup.foot]] as const) {
+    const orientationNorm = quatNorm(body.orientation);
+    if (!(Number.isFinite(orientationNorm) && orientationNorm > 0)) {
+      return fail('invalid-input', `${name} orientation must be a finite non-zero quaternion (norm ${orientationNorm})`);
+    }
   }
 
   const baseModel: Model = {

@@ -53,6 +53,13 @@ describe('result file (AC-14)', () => {
     });
   }
 
+  it('refuses a finite-time contact result, which schema version 1 cannot represent (ADR-0006, PR #34 review)', () => {
+    const settings = { ...DEFAULT_SIMULATION_SETTINGS, contactModel: 'compliant' as const, contactMaxTime: 0.05 };
+    const result = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, settings);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(() => toResultJson(result.result, new Date(0))).toThrow(/schema version 1/);
+  });
+
   it('names the file after the export time', () => {
     expect(resultFileName(new Date(2026, 9, 20, 4, 35, 12))).toBe('kick-20261020-043512.json');
   });

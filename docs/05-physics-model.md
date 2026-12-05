@@ -730,7 +730,7 @@ $C_D$（§7.3）と $C_L$（§7.4）は、定数・$S$ の折れ線・関数に�
 | $c_J$（P-43） | 0–$10^6$ N·s/m | 同上 |
 | $\varepsilon_J$（P-44） | 正の有限値 | 同上 |
 | 接触の最大時間 $T_c$ | $0 < T_c \le 1$ s | `invalid-setting`（同上） |
-| 接触のステップ数 $T_c/\Delta t_c$ | $\le 10^7$ | 同上（同上） |
+| 接触のステップ数 $T_c/\Delta t_c$ | $\le 10^7$ | 同上（同上）。段階の API（`solveCompliantContact`）でも確かめる（2026-12-05、PR #34 のレビュー） |
 | 最大シミュレーション時間 | $0 <$ maxTime $\le 120$ s | `invalid-setting` |
 | ステップ数 maxTime / $\Delta t$ | $\le 10^6$ | 同上 |
 
