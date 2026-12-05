@@ -6,6 +6,8 @@
 // - 力積・法線の力の仕事・摩擦の仕事・重力の仕事は、状態と同じ RK4 で積分する（運動量の収支が丸め誤差の水準で閉じる）。
 //   減衰の仕事は ∫(−F_n u_n) dt − ½kδ(t_c)²（厳密には ∫ c u_n² dt と等しい。終わりで被積分関数が不連続にならない、05 §6.14.7）。
 // - 終わりは「δ ≤ 0 または F_n^raw ≤ 0」になった最初の時刻 t > 0。ステップの終わりで判定し、05 §7.7 と同じ二分法で求める。
+// - 発散の判定（05 §6.14.5）：結果を返す前（成功・面の外・T_c 超過）に、状態が有限で、系のエネルギーが外から入れた仕事より
+//   増えていないことを確かめる。満たさなければ contact-unstable（PR #34 のレビュー）。
 // - 脚のモデル（05 §6.15、Phase 2b、ADR-0012）：params.leg があれば、下腿を足首（ペナルティの並進＋等方的な回転のばね）でつなぐ。
 //   脚がなければ、2a の計算は変えない（VER-L13）。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
@@ -700,6 +702,50 @@ function initialLeg(leg: LegParameters, foot: RigidBodyState): { model: LegModel
   };
 }
 
+/**
+ * 発散の判定のエネルギーの許容幅（始めの運動エネルギーに対する比、05 §6.14.5）。**仮置き**（2026-12-05、PR #34 のレビュー）。
+ * 安定な計算の超過は 10⁻¹⁰ 程度（減衰なしで Δt_c = 10⁻⁶〜10⁻⁴ s）、発散は 10³ 程度。明らかな発散だけを捕まえる。
+ */
+const ENERGY_GROWTH_TOLERANCE = 1e-6;
+
+function isFiniteVec(v: readonly number[]): boolean {
+  return v.every(Number.isFinite);
+}
+
+function isFiniteBody(b: RigidBodyState): boolean {
+  return isFiniteVec(b.position) && isFiniteVec(b.orientation) && isFiniteVec(b.linearVelocity) && isFiniteVec(b.angularVelocity);
+}
+
+/**
+ * 発散の判定（05 §6.14.5）。状態が有限でないか、
+ * （運動エネルギー ＋ ばねのエネルギー）−（始めの運動エネルギー ＋ 重力の仕事 ＋ 膝を動かす仕事）が許容幅を超えたら contact-unstable。
+ * エネルギーの収支を出せない場合（無限質量の足で ω_A ≠ 0）は、有限かどうかだけを確かめる。
+ */
+function checkStable(model: Model, s: State, c: ContactEvaluation, kineticBefore: number | null, time: number): SimResult<never> | null {
+  const finite = isFiniteBody(s.ball) && isFiniteBody(s.foot) && isFiniteVec(s.impulse)
+    && [s.normalWork, s.frictionWork, s.gravityWork].every(Number.isFinite)
+    && (s.leg === null || (isFiniteBody(s.leg.shank) && Number.isFinite(s.leg.kneeDriveWork)));
+  if (!finite) return fail('contact-unstable', 'the contact integration produced a non-finite state', { time });
+  if (kineticBefore === null) return null;
+  const kinetic = kineticForBalance(model, s);
+  if (kinetic === null) return null;
+  const approach = Math.max(c.approach, 0);
+  let stored = 0.5 * model.stiffness * approach * approach;
+  let supplied = s.gravityWork;
+  if (model.leg !== null && s.leg !== null) {
+    const l = evaluateLeg(model.leg, s.foot, s.leg);
+    stored += l.ankleSpringEnergy + l.jointSpringEnergy;
+    supplied += s.leg.kneeDriveWork;
+  }
+  const energyIncrease = kinetic + stored - kineticBefore - supplied;
+  if (!(energyIncrease <= ENERGY_GROWTH_TOLERANCE * kineticBefore)) {
+    return fail('contact-unstable', `the contact energy grew by ${energyIncrease} J (the integration diverged; reduce the contact time step)`, {
+      time, kineticBefore, energyIncrease,
+    });
+  }
+  return null;
+}
+
 function scaleInertia(ball: BallParams): Mat3 {
   const i = ball.inertiaCoefficient * ball.mass * ball.radius * ball.radius;
   return [i, 0, 0, 0, i, 0, 0, 0, i];
@@ -707,7 +753,7 @@ function scaleInertia(ball: BallParams): Mat3 {
 
 /**
  * 衝突直前の状態から、有限時間の点接触を時間積分する（05 §6.14）。
- * 想定内の失敗（係数・設定の範囲外、離れる向きの入力、作用点が面の外、T_c までに終わらない）は SimResult のエラーで返す。
+ * 想定内の失敗（係数・設定の範囲外、離れる向きの入力、作用点が面の外、T_c までに終わらない、計算の発散）は SimResult のエラーで返す。
  */
 export function solveCompliantContact(setup: ImpactSetup, params: CompliantContactParameters, footModel: FootModel): SimResult<ContactResult> {
   const valid = validate(params);
@@ -770,6 +816,7 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
   const dt = params.timeStep;
   const maxSteps = Math.ceil(params.maxTime / dt);
   let time = 0;
+  let current = initial;
   for (let step = 1; step <= maxSteps; step++) {
     // 最後の刻みは T_c までに縮める（終わりの時刻が T_c を越えない。PR #34 のレビュー）
     const h = Math.min(dt, params.maxTime - time);
@@ -796,6 +843,8 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
         }
       }
       const endTime = time + hi;
+      const unstableEnd = checkStable(model, end, endEval, kineticBefore, endTime);
+      if (unstableEnd !== null) return unstableEnd;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });
       history.push(endTime, end, endEval);
       const endLeg = sampleLeg(end);
@@ -805,8 +854,14 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
       minVerticalForce = Math.min(minVerticalForce, endEval.force[1]);
       return ok(finish(model, end, endEval, endTime, kineticBefore, approachSpeed, peak, deepest, minVerticalForce, history, endLeg, legStats));
     }
-    if (!onFace(model, next.foot, c)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: time + h });
+    if (!onFace(model, next.foot, c)) {
+      // 発散で面の外に出た場合は、発散として返す
+      const unstableStep = checkStable(model, next, c, kineticBefore, time + h);
+      if (unstableStep !== null) return unstableStep;
+      return fail('contact-off-face', 'the contact point left the foot contact face', { time: time + h });
+    }
     state = next;
+    current = c;
     time = step === maxSteps ? params.maxTime : step * dt;
     history.push(time, state, c);
     sampleLeg(state);
@@ -814,6 +869,8 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
     if (c.approach > deepest.approach) deepest = { approach: c.approach, time };
     minVerticalForce = Math.min(minVerticalForce, c.force[1]);
   }
+  const unstableLast = checkStable(model, state, current, kineticBefore, time);
+  if (unstableLast !== null) return unstableLast;
   return fail('contact-did-not-end', `the contact did not end within T_c = ${params.maxTime} s`, { maxTime: params.maxTime });
 }
 

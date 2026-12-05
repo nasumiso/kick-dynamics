@@ -476,6 +476,18 @@ describe('VER-L12 selection, errors and warnings', () => {
     expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
   });
 
+  it('(e) contact-unstable when the integration diverges with a coarse step, not with a coarse but stable step (PR #34 review)', () => {
+    // Δt_c = 10⁻⁴ s は範囲の中だが、足首のペナルティの減衰（c_J = 2×10⁴）に対して粗く、RK4 が発散する（運動エネルギーが 10³ 倍に増える）
+    for (const knee of ['free', 'driven'] as const) {
+      const r = solveCompliantContact(obliqueSetup(), params({ timeStep: 1e-4, leg: leg({ knee }) }), 'finite-mass');
+      expect(r.ok ? null : r.error.code, knee).toBe('contact-unstable');
+      if (!r.ok) expect(r.error.details!.energyIncrease as number, knee).toBeGreaterThan(0);
+    }
+    // 減衰なし・μ = 0 では同じ刻みで発散しない（エネルギーの超過は丸め・打ち切りの水準で、許容幅 10⁻⁶ KE₀ の中）
+    const passive = params({ timeStep: 1e-4, damping: 0, friction: 0, leg: leg({ jointDamping: 0 }) });
+    expect(solve(obliqueSetup(), passive).leg).not.toBeNull();
+  });
+
   it('(b) ankle-gap when the penalty is soft, none with the default', () => {
     expect(solve(obliqueSetup(), params({ leg: leg({ jointStiffness: 1e5, jointDamping: 100 }) })).warnings).toContain('ankle-gap');
     expect(solve(obliqueSetup(), params({ leg: leg() })).warnings).not.toContain('ankle-gap');
