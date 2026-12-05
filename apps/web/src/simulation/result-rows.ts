@@ -1,6 +1,6 @@
 // 測定値（05 §9、AC-09）と衝突診断（AC-12）の表示行。値の計算は Core が行い、ここでは表示単位への変換と表示名だけを決める。
 // 各行は表示単位の値（km/h・度・rpm など）と、Core の内部単位（SI）の値を併記する（FR-18、AGENTS.md ルール 4）。
-import type { ImpactResult, ImpactWarning, KickMetrics, KickWarning, Vec3 } from '@kick-dynamics/physics-core';
+import type { ImpactResult, ContactWarning, ImpactWarning, KickMetrics, KickWarning, Vec3 } from '@kick-dynamics/physics-core';
 import { formatNumber } from '../ui/dom';
 import { msToKmh, radPerSecToRpm, radToDeg } from '../units/units';
 
@@ -67,10 +67,13 @@ export function metricsRows(m: KickMetrics): ResultRow[] {
 const REGIME_LABELS: Record<ImpactResult['regime'], string> = { stick: '固着', slide: '滑り', separating: '離反（衝撃なし）' };
 
 /** 衝突の警告の表示名（05 §6.8、§6.11）。結果は補正されていない。 */
-export const WARNING_LABELS: Record<ImpactWarning, string> = {
+export const WARNING_LABELS: Record<ImpactWarning | ContactWarning, string> = {
   'tangent-direction-approximated': '滑り方向を近似した（接線速度がほぼ 0 で固着解が摩擦円錐の外）',
+  'ground-push': '接触力がボールを地面へ押す向きの成分を持った（地面の反力は計算していない、05 §6.14.6）',
   'energy-increase': '衝突で運動エネルギーが増えた（ΔT > 0）',
   'slip-reversal': '衝突後に滑りの向きが反転した',
+  'ankle-gap': '足首の並進の食い違いが閾値を超えた（ペナルティの拘束の誤差、05 §6.15.6）',
+  'ankle-large-rotation': '足首の回転のずれが 90° を超えた（05 §6.15.6）',
 };
 
 /**

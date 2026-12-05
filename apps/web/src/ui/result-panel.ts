@@ -28,7 +28,10 @@ export function createResultPanel(): ResultPanel {
     }
     body.replaceChildren(
       element('h3', {}, '測定値（05 §9）'), table(metricsRows(result.metrics), 'metrics'),
-      element('h3', {}, '衝突診断'), table(diagnosticsRows(result.impact, result.warnings), 'diagnostics'),
+      // 有限時間の接触（05 §6.14）の表示は P2-D1 で作る。それまでは瞬間衝突の結果だけを表示する。
+      ...(result.impact !== null
+        ? [element('h3', {}, '衝突診断'), table(diagnosticsRows(result.impact, result.warnings), 'diagnostics')]
+        : []),
       element('p', { class: 'hint' }, `モデルの版 ${result.modelVersion}。`),
     );
   };

@@ -18,7 +18,7 @@ describe('running a kick from the UI state', () => {
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
     const { trajectory, impact, metrics } = outcome.result;
-    expect(impact.ballAfter.linearVelocity[0]).toBeGreaterThan(0); // +x へ飛ぶ
+    expect(impact!.ballAfter.linearVelocity[0]).toBeGreaterThan(0); // +x へ飛ぶ
     const types = trajectory.events.map((e) => e.type);
     expect(types.filter((t) => t === 'ground-contact').length).toBeGreaterThan(1); // バウンド
     expect(types).toContain('roll-start');

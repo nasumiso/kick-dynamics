@@ -2,12 +2,14 @@
 // 範囲はすべて仮置き（2026-10-19、人間が承認）。目的は、極端な値による桁あふれと入力の誤りを入口でまとめて
 // 防ぐことだけで（packages/physics-core/AGENTS.md）、現実のキックの値の範囲を表すものではない。
 // 範囲外は補正・切り詰めをせずに SimResult のエラーで返す。
+import { MAX_CONTACT_STEPS } from '../contact/compliant';
 
 /** 閉区間 [min, max]。minExclusive なら (min, max]。 */
 export interface AcceptedRange {
   readonly min: number;
   readonly max: number;
   readonly minExclusive?: boolean;
+  readonly maxExclusive?: boolean;
 }
 
 export const ACCEPTED_RANGES = {
@@ -51,15 +53,50 @@ export const ACCEPTED_RANGES = {
   maxTime: { min: 0, max: 120, minExclusive: true },
   /** ステップ数 maxTime / Δt */
   stepCount: { min: 0, max: 1e6 },
+  /** ΔP Pa（P-30） */
+  ballGaugePressure: { min: 1e4, max: 3e5 },
+  /** c N·s/m（P-31） */
+  ballDamping: { min: 0, max: 1e3 },
+  /** v_s m/s（P-32） */
+  frictionRegularizationSpeed: { min: 1e-4, max: 10 },
+  /** Δt_c s（P-33） */
+  contactTimeStep: { min: 1e-8, max: 1e-3 },
+  /** m_S kg（P-34） */
+  shankMass: { min: 0.1, max: 20 },
+  /** l_S m（P-35） */
+  shankLength: { min: 0.1, max: 1 },
+  /** λ_S（P-36）。0 < λ_S < 1 */
+  shankCenterOfMassRatio: { min: 0, max: 1, minExclusive: true, maxExclusive: true },
+  /** ρ（P-37 の各成分） */
+  shankGyrationRatio: { min: 0, max: 1, minExclusive: true },
+  /** 足首の点の各成分 m（P-38）。|x| ≤ 1 */
+  ankleInFootComponent: { min: -1, max: 1 },
+  /** θ_p rad（P-39） */
+  anklePlantarflexion: { min: 0, max: Math.PI },
+  /** k_θ N·m/rad（P-40） */
+  ankleRotationalStiffness: { min: 0, max: 1e5 },
+  /** c_θ N·m·s/rad（P-41） */
+  ankleRotationalDamping: { min: 0, max: 1e3 },
+  /** k_J N/m（P-42） */
+  jointPenaltyStiffness: { min: 0, max: 1e10 },
+  /** c_J N·s/m（P-43） */
+  jointPenaltyDamping: { min: 0, max: 1e6 },
+  /** ε_J m（P-44）。正の有限値 */
+  jointGapThreshold: { min: 0, max: Number.MAX_VALUE, minExclusive: true },
+  /** 接触の最大時間 T_c s */
+  contactMaxTime: { min: 0, max: 1, minExclusive: true },
+  /** 接触のステップ数 T_c / Δt_c */
+  contactStepCount: { min: 0, max: MAX_CONTACT_STEPS },
 } as const satisfies Record<string, AcceptedRange>;
 
 /** 有限で、範囲に含まれるか。 */
 export function inRange(value: number, range: AcceptedRange): boolean {
   if (!Number.isFinite(value)) return false;
   const aboveMin = range.minExclusive ? value > range.min : value >= range.min;
-  return aboveMin && value <= range.max;
+  const belowMax = range.maxExclusive ? value < range.max : value <= range.max;
+  return aboveMin && belowMax;
 }
 
 export function describeRange(range: AcceptedRange): string {
-  return `${range.minExclusive ? '(' : '['}${range.min}, ${range.max}]`;
+  return `${range.minExclusive ? '(' : '['}${range.min}, ${range.max}${range.maxExclusive ? ')' : ']'}`;
 }

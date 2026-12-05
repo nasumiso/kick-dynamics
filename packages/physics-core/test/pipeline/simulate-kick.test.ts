@@ -47,6 +47,21 @@ const parameters: ParameterSet = {
   verticalLaunchThreshold: entry('P-27', 1e-6),
   diagnosticRelativeTolerance: entry('P-28', 1e-9),
   spinFrictionLength: entry('P-29', 0.01),
+  ballGaugePressure: entry('P-30', 88260),
+  ballDamping: entry('P-31', 25.5),
+  frictionRegularizationSpeed: entry('P-32', 0.1),
+  contactTimeStep: entry('P-33', 1e-6),
+  shankMass: entry('P-34', 3.16),
+  shankLength: entry('P-35', 0.434),
+  shankCenterOfMassRatio: entry('P-36', 0.4459),
+  shankGyrationRatios: entry<Vec3>('P-37', [0.249, 0.255, 0.103]),
+  ankleInFoot: entry<Vec3>('P-38', [-0.08, 0, 0.04]),
+  anklePlantarflexion: entry('P-39', Math.PI / 3),
+  ankleRotationalStiffness: entry('P-40', 200),
+  ankleRotationalDamping: entry('P-41', 0),
+  jointPenaltyStiffness: entry('P-42', 1e8),
+  jointPenaltyDamping: entry('P-43', 2e4),
+  jointGapThreshold: entry('P-44', 1e-3),
 };
 
 /** ボールの後ろ下から、前方やや上へ蹴る入力。 */
@@ -120,11 +135,11 @@ describe('simulateKick', () => {
       restitution: 0.5, friction: 0.5, tangentialSpeedThreshold: 1e-9, diagnosticRelativeTolerance: 1e-9,
     }, 'finite-mass');
     if (!impact.ok) throw new Error(impact.error.message);
-    expect(result.impact).toEqual(impact.value);
+    expect(result.impact!).toEqual(impact.value);
     expect(result.trajectory.time[0]).toBe(0);
-    expect(stateAt(result.trajectory, 0)).toEqual(result.impact.ballAfter);
+    expect(stateAt(result.trajectory, 0)).toEqual(result.impact!.ballAfter);
     // 測定値の打ち出しの値も ballAfter から求まる。
-    const v = result.impact.ballAfter.linearVelocity;
+    const v = result.impact!.ballAfter.linearVelocity;
     expect(result.metrics.launchSpeed).toBe(Math.hypot(...v));
   });
 
@@ -141,7 +156,7 @@ describe('simulateKick', () => {
       ...settings, forces: { gravity: true, drag: false, magnus: false, spinDecay: 'none' }, ground: 'stop-at-first-contact',
     };
     const result = run(input, parameters, vacuum);
-    const vy = result.impact.ballAfter.linearVelocity[1];
+    const vy = result.impact!.ballAfter.linearVelocity[1];
     expect(vy).toBeGreaterThan(0);
     const expected = (2 * vy) / 9.80665;
     const landing = result.metrics.flightTime!;
@@ -165,7 +180,7 @@ describe('simulateKick', () => {
 
   it('passes the impact warnings through without correcting the result', () => {
     const result = run();
-    expect(result.warnings).toEqual(result.impact.diagnostics.warnings.map((code) => ({ stage: 'impact', code })));
+    expect(result.warnings).toEqual(result.impact!.diagnostics.warnings.map((code) => ({ stage: 'impact', code })));
   });
 
   describe('undetermined parameters', () => {
@@ -398,5 +413,113 @@ describe('simulateKick with (Re, S) coefficient tables (A1)', () => {
     const tooLarge = { ...liftTable, values: [[0, 0.3], [0, 3]] };
     const r = simulateKick(input, { ...withTables(1.789e-5), liftCoefficient: { ...parameters.liftCoefficient, value: tooLarge } }, flightOnly);
     expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
+  });
+});
+
+describe('simulateKick with the compliant contact (Phase 2a, 05 §6.14)', () => {
+  const compliant: SimulationSettings = { ...settings, contactModel: 'compliant', contactMaxTime: 0.05 };
+
+  it('VER-K13: omitting contactModel or choosing impulse gives the Phase 1 result exactly', () => {
+    const omitted = run();
+    const impulse = run(input, parameters, { ...settings, contactModel: 'impulse' });
+    expect(impulse.impact).toEqual(omitted.impact);
+    expectSameTrajectory(impulse.trajectory, omitted.trajectory);
+    expect(omitted.contactModel).toBe('impulse');
+    expect(omitted.contact).toBeNull();
+  });
+
+  it('P-25 and P-28 are required only by the impulse impacts (foot or ground) (05 §10.3, PR #34 review)', () => {
+    const p = { ...withValue('tangentialSpeedThreshold', null), diagnosticRelativeTolerance: { ...parameters.diagnosticRelativeTolerance, value: null } };
+    const stopAtGround: SimulationSettings = { ...compliant, ground: 'stop-at-first-contact' };
+    expect(simulateKick(input, p, stopAtGround).ok).toBe(true);
+    for (const s of [compliant, { ...settings, ground: 'stop-at-first-contact' } as SimulationSettings]) {
+      const r = simulateKick(input, p, s);
+      expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
+    }
+  });
+
+  it('VER-K14: the trajectory starts at t_c with the ball state at the end of the contact', () => {
+    const result = run(input, parameters, compliant);
+    expect(result.contactModel).toBe('compliant');
+    expect(result.impact).toBeNull();
+    const contact = result.contact!;
+    expect(contact.duration).toBeGreaterThan(0);
+    expect(result.trajectory.time[0]).toBe(contact.duration);
+    expect(stateAt(result.trajectory, 0)).toEqual(contact.ballAfter);
+    for (const e of result.trajectory.events) expect(e.time).toBe(result.trajectory.time[e.sampleIndex]);
+    // 飛行時間は接触の終わりから（05 §9）
+    const landing = result.trajectory.events.find((e) => e.type === 'ground-contact')!;
+    expect(result.metrics.flightTime).toBe(landing.time - contact.duration);
+    expect(result.metrics.launchSpeed).toBe(Math.hypot(...contact.ballAfter.linearVelocity));
+  });
+
+  it('does not require e (P-07) but requires P-30 to P-33 and T_c', () => {
+    const noE = simulateKick(input, withValue('restitution', null), compliant);
+    expect(noE.ok).toBe(true);
+    const noPressure = simulateKick(input, withValue('ballGaugePressure', null), compliant);
+    expect(noPressure.ok ? null : noPressure.error.details).toEqual({ missing: ['P-30'] });
+    const { contactMaxTime: _omitted, ...withoutMaxTime } = compliant;
+    const noMaxTime = simulateKick(input, parameters, withoutMaxTime);
+    expect(noMaxTime.ok ? null : noMaxTime.error.code).toBe('invalid-setting');
+    // 瞬間衝突では P-30〜P-33 を要求しない
+    expect(simulateKick(input, withValue('ballGaugePressure', null), settings).ok).toBe(true);
+  });
+
+  it('applies the 05 §10.3 ranges of P-30 to P-33 only to the compliant contact', () => {
+    const r = ACCEPTED_RANGES;
+    const tooSmall = simulateKick(input, withValue('ballGaugePressure', r.ballGaugePressure.min / 2), compliant);
+    expect(tooSmall.ok ? null : tooSmall.error.code).toBe('invalid-parameter');
+    const tooManySteps = simulateKick(input, withValue('contactTimeStep', 1e-8), { ...compliant, contactMaxTime: 0.5 });
+    expect(tooManySteps.ok ? null : tooManySteps.error.code).toBe('invalid-setting');
+    expect(simulateKick(input, withValue('ballGaugePressure', r.ballGaugePressure.min / 2), settings).ok).toBe(true);
+  });
+});
+
+describe('simulateKick with the leg model (Phase 2b, 05 §6.15)', () => {
+  const compliant: SimulationSettings = { ...settings, contactModel: 'compliant', contactMaxTime: 0.05 };
+  const withLeg: SimulationSettings = { ...compliant, legModel: 'free-knee' };
+
+  it('VER-L13: omitting legModel or choosing none gives the 2a result exactly', () => {
+    const omitted = run(input, parameters, compliant);
+    const none = run(input, parameters, { ...compliant, legModel: 'none' });
+    expect(none.contact).toEqual(omitted.contact);
+    expect(omitted.contact!.leg).toBeNull();
+    expect(omitted.contact!.history.leg).toBeNull();
+    expectSameTrajectory(none.trajectory, omitted.trajectory);
+  });
+
+  it('VER-L12 (a): the leg model needs the compliant contact and the finite-mass foot', () => {
+    const impulse = simulateKick(input, parameters, { ...settings, legModel: 'free-knee' });
+    expect(impulse.ok ? null : impulse.error.code).toBe('invalid-setting');
+    const wall = simulateKick({ ...input, footModel: 'kinematic-wall' }, parameters, withLeg);
+    expect(wall.ok ? null : wall.error.code).toBe('invalid-setting');
+  });
+
+  it('runs with the free and the driven knee and reports the shank', () => {
+    for (const legModel of ['free-knee', 'driven-knee'] as const) {
+      const result = run(input, parameters, { ...compliant, legModel });
+      const leg = result.contact!.leg!;
+      expect(leg.maxJointGap).toBeLessThan(1e-3);
+      expect(result.trajectory.time[0]).toBe(result.contact!.duration);
+      expect(stateAt(result.trajectory, 0)).toEqual(result.contact!.ballAfter);
+      if (legModel === 'free-knee') expect(leg.energy.kneeDriveWork).toBe(0);
+    }
+  });
+
+  it('requires P-34 to P-44 only with the leg model', () => {
+    const missing = simulateKick(input, withValue('ankleRotationalStiffness', null), withLeg);
+    expect(missing.ok ? null : missing.error.details).toEqual({ missing: ['P-40'] });
+    expect(simulateKick(input, withValue('ankleRotationalStiffness', null), compliant).ok).toBe(true);
+  });
+
+  it('applies the 05 §10.3 ranges of P-34 to P-44 only with the leg model', () => {
+    const r = ACCEPTED_RANGES;
+    const heavy = simulateKick(input, withValue('shankMass', r.shankMass.max * 2), withLeg);
+    expect(heavy.ok ? null : heavy.error.code).toBe('invalid-parameter');
+    const ratio = simulateKick(input, withValue('shankCenterOfMassRatio', 1), withLeg);
+    expect(ratio.ok ? null : ratio.error.code).toBe('invalid-parameter');
+    const gyration = simulateKick(input, withValue('shankGyrationRatios', [0.25, 0, 0.1]), withLeg);
+    expect(gyration.ok ? null : gyration.error.code).toBe('invalid-parameter');
+    expect(simulateKick(input, withValue('shankMass', r.shankMass.max * 2), compliant).ok).toBe(true);
   });
 });

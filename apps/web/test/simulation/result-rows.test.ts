@@ -43,10 +43,10 @@ describe('impact diagnostics rows (AC-12)', () => {
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
     const { impact, warnings } = outcome.result;
-    const rows = byKey(diagnosticsRows(impact, warnings));
-    expect(rows.get('impulse')!.display).toBe(`${Math.hypot(...impact.impulse).toFixed(3)} N·s`);
+    const rows = byKey(diagnosticsRows(impact!, warnings));
+    expect(rows.get('impulse')!.display).toBe(`${Math.hypot(...impact!.impulse).toFixed(3)} N·s`);
     expect(['固着', '滑り', '離反（衝撃なし）']).toContain(rows.get('regime')!.display);
-    expect(rows.get('regime')!.si).toBe(impact.regime);
+    expect(rows.get('regime')!.si).toBe(impact!.regime);
     expect(rows.get('ballEnergy')!.display).toContain('→');
     expect(rows.has('angularMomentum')).toBe(true); // 有限質量の足
     expect(rows.get('warnings')!.display).toBe(warnings.length === 0 ? 'なし' : warnings.map((w) => WARNING_LABELS[w.code]).join('／'));
@@ -55,7 +55,7 @@ describe('impact diagnostics rows (AC-12)', () => {
   it('does not show system momenta for the kinematic (infinite-mass) foot', () => {
     const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
-    const rows = byKey(diagnosticsRows(outcome.result.impact, []));
+    const rows = byKey(diagnosticsRows(outcome.result.impact!, []));
     expect(rows.get('momentum')!.display).toBe('無限質量の足では定義しない');
     expect(rows.has('angularMomentum')).toBe(false);
   });
@@ -64,7 +64,7 @@ describe('impact diagnostics rows (AC-12)', () => {
     const label = (state: typeof INITIAL_KICK_STATE): string => {
       const outcome = runKick(state, DEFAULT_PARAMETER_SET);
       if (!outcome.ok) throw new Error(outcome.reason);
-      return byKey(diagnosticsRows(outcome.result.impact, [])).get('energyChange')!.label;
+      return byKey(diagnosticsRows(outcome.result.impact!, [])).get('energyChange')!.label;
     };
     expect(label(INITIAL_KICK_STATE)).toContain('足とボールの合計');
     expect(label({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' })).toContain('足とともに並進する系');
@@ -74,7 +74,7 @@ describe('impact diagnostics rows (AC-12)', () => {
   it('lists warnings by their labels', () => {
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
-    const rows = byKey(diagnosticsRows(outcome.result.impact, [{ stage: 'impact', code: 'energy-increase' }]));
+    const rows = byKey(diagnosticsRows(outcome.result.impact!, [{ stage: 'impact', code: 'energy-increase' }]));
     expect(rows.get('warnings')).toMatchObject({ display: WARNING_LABELS['energy-increase'], si: 'energy-increase' });
   });
 });
