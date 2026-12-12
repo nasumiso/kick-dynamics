@@ -1,13 +1,31 @@
 // 結果の出力（T1.5-06、FR-20・AC-14）。形式は JSON 1 ファイル（OQ-19 の決定、2026-10-20）。
 // 入力・パラメータ（値・単位・確からしさ・出典）・設定・モデルの版・結果（衝突・測定値・警告・軌道の全サンプル）を
 // Core の内部単位（SI）のまま出力する。出力した入力・パラメータ・設定で Core を再実行すると同じ結果が得られる（NFR-05・NFR-06）。
+// 版 2（P2-D1、04 §6、ADR-0006）：接触モデル contactModel と、有限時間の接触の結果 contact（時間履歴を含む）を加えた。
+// 瞬間衝突では contact が null、有限時間の接触では impact が null。
 import type {
-  FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult, KickWarning, ParameterSet, SimulationSettings,
+  ContactHistory, ContactModel, ContactResult, FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult,
+  KickWarning, LegHistory, ParameterSet, SimulationSettings,
 } from '@kick-dynamics/physics-core';
 
 /** 出力の形式の名前と版（暫定）。形式を変えたら版を上げる。 */
 export const RESULT_SCHEMA = 'kickdynamics-result';
-export const RESULT_SCHEMA_VERSION = 1;
+export const RESULT_SCHEMA_VERSION = 2;
+
+/** 型付き配列の列を数値の配列にした形（JSON の中の時間履歴）。 */
+type NumberColumns<T> = { readonly [K in keyof T]: T[K] extends Float64Array ? number[] : never };
+
+/** 脚の時間履歴（LegHistory の各列を数値の配列にしたもの）。 */
+export type LegHistoryJson = NumberColumns<LegHistory>;
+
+/** 接触の時間履歴（ContactHistory の各列を数値の配列にし、サンプル数を加えたもの）。単位・並びは ContactHistory と同じ。 */
+export type ContactHistoryJson = NumberColumns<Omit<ContactHistory, 'leg'>> & {
+  /** サンプル数 N */
+  readonly sampleCount: number;
+  readonly leg: LegHistoryJson | null;
+};
+
+export type ContactResultJson = Omit<ContactResult, 'history'> & { readonly history: ContactHistoryJson };
 
 export interface ResultFile {
   readonly schema: typeof RESULT_SCHEMA;
@@ -20,8 +38,11 @@ export interface ResultFile {
   readonly parameters: ParameterSet;
   readonly settings: SimulationSettings;
   readonly result: {
-    /** 瞬間衝突の結果。版 1 は瞬間衝突の結果だけを出力する（有限時間の接触の結果は P2-D1 で版 2 として加える） */
-    readonly impact: ImpactResult;
+    readonly contactModel: ContactModel;
+    /** 瞬間衝突の結果（有限時間の接触では null） */
+    readonly impact: ImpactResult | null;
+    /** 有限時間の接触の結果と時間履歴（瞬間衝突では null） */
+    readonly contact: ContactResultJson | null;
     readonly metrics: KickMetrics;
     readonly warnings: readonly KickWarning[];
     readonly trajectory: {
@@ -42,14 +63,26 @@ export interface ResultFile {
   };
 }
 
-/**
- * 結果をファイルの形にする。版 1 の形式は瞬間衝突の結果だけを表せるので、有限時間の接触の結果は受け付けない
- * （同じ版で impact が null になると、利用側が見分けられない。ADR-0006、PR #34 のレビュー）。Lab は P2-D1 まで有限時間の接触を選べない。
- */
-export function toResultFile(result: KickSimulationResult, exportedAt: Date): ResultFile {
-  if (result.impact === null) {
-    throw new Error(`result schema version ${RESULT_SCHEMA_VERSION} cannot represent the ${result.contactModel} contact model (added in P2-D1)`);
+/** 型付き配列の列をすべて数値の配列にする（列の名前は変えない）。 */
+function columns<T extends object>(source: T): NumberColumns<T> {
+  const out: Record<string, number[]> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value instanceof Float64Array) out[key] = Array.from(value);
   }
+  return out as NumberColumns<T>;
+}
+
+function contactToJson(contact: ContactResult): ContactResultJson {
+  const { history, ...rest } = contact;
+  const { leg, ...main } = history;
+  return {
+    ...rest,
+    history: { sampleCount: history.time.length, ...columns(main), leg: leg ? columns(leg) : null },
+  };
+}
+
+/** 結果をファイルの形にする。 */
+export function toResultFile(result: KickSimulationResult, exportedAt: Date): ResultFile {
   const t = result.trajectory;
   return {
     schema: RESULT_SCHEMA,
@@ -61,7 +94,9 @@ export function toResultFile(result: KickSimulationResult, exportedAt: Date): Re
     parameters: result.parameters,
     settings: result.settings,
     result: {
+      contactModel: result.contactModel,
       impact: result.impact,
+      contact: result.contact ? contactToJson(result.contact) : null,
       metrics: result.metrics,
       warnings: result.warnings,
       trajectory: {

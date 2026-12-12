@@ -137,12 +137,19 @@ export function createTrajectoryView(trajectory: Trajectory): TrajectoryView {
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
 
+/** 時刻の列と、位置（3N）・姿勢（4N、[x, y, z, w]）の列。軌道と接触の履歴に共通する形。 */
+export interface PoseSamples {
+  readonly time: ArrayLike<number>;
+  readonly position: ArrayLike<number>;
+  readonly orientation: ArrayLike<number>;
+}
+
 /** 再生時刻 t の位置（線形補間）と姿勢（球面線形補間）を object に与える。 */
-export function applyTrajectoryPose(object: THREE.Object3D, trajectory: Trajectory, t: number): void {
-  const { index: i, alpha } = intervalAt(trajectory.time, t);
-  const j = Math.min(i + 1, trajectory.time.length - 1);
-  const p = trajectory.position;
-  const q = trajectory.orientation;
+export function applySampledPose(object: THREE.Object3D, samples: PoseSamples, t: number): void {
+  const { index: i, alpha } = intervalAt(samples.time, t);
+  const j = Math.min(i + 1, samples.time.length - 1);
+  const p = samples.position;
+  const q = samples.orientation;
   object.position.set(
     p[3 * i]! + alpha * (p[3 * j]! - p[3 * i]!),
     p[3 * i + 1]! + alpha * (p[3 * j + 1]! - p[3 * i + 1]!),
@@ -151,4 +158,9 @@ export function applyTrajectoryPose(object: THREE.Object3D, trajectory: Trajecto
   qa.set(q[4 * i]!, q[4 * i + 1]!, q[4 * i + 2]!, q[4 * i + 3]!);
   qb.set(q[4 * j]!, q[4 * j + 1]!, q[4 * j + 2]!, q[4 * j + 3]!);
   object.quaternion.slerpQuaternions(qa, qb, alpha);
+}
+
+/** 再生時刻 t の軌道の位置と姿勢を object に与える。 */
+export function applyTrajectoryPose(object: THREE.Object3D, trajectory: Trajectory, t: number): void {
+  applySampledPose(object, trajectory, t);
 }

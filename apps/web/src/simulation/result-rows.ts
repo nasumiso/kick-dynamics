@@ -1,6 +1,8 @@
 // 測定値（05 §9、AC-09）と衝突診断（AC-12）の表示行。値の計算は Core が行い、ここでは表示単位への変換と表示名だけを決める。
 // 各行は表示単位の値（km/h・度・rpm など）と、Core の内部単位（SI）の値を併記する（FR-18、AGENTS.md ルール 4）。
-import type { ImpactResult, ContactWarning, ImpactWarning, KickMetrics, KickWarning, Vec3 } from '@kick-dynamics/physics-core';
+import type {
+  ContactEndReason, ContactResult, ContactWarning, ImpactResult, ImpactWarning, KickMetrics, KickWarning, Vec3,
+} from '@kick-dynamics/physics-core';
 import { formatNumber } from '../ui/dom';
 import { msToKmh, radPerSecToRpm, radToDeg } from '../units/units';
 
@@ -116,9 +118,78 @@ export function diagnosticsRows(impact: ImpactResult, warnings: readonly KickWar
   rows.push(
     row('footVelocity', '衝突後の足の重心速度', `${formatNumber(msToKmh(norm(footV)), 1)} km/h`, `${vector(footV, 3)} m/s`),
     row('footSpin', '衝突後の足の角速度', `${formatNumber(radPerSecToRpm(norm(footW)), 0)} rpm`, `${vector(footW, 3)} rad/s`),
-    row('warnings', '警告（結果は補正していない）',
-      warnings.length === 0 ? NOT_AVAILABLE : warnings.map((w) => WARNING_LABELS[w.code]).join('／'),
-      warnings.length === 0 ? '—' : warnings.map((w) => w.code).join(', ')),
+    warningsRow(warnings),
   );
+  return rows;
+}
+
+const END_REASON_LABELS: Record<ContactEndReason, string> = {
+  'force-zero': '法線力が 0 になった',
+  separation: '足の面とボールが離れた（δ = 0）',
+};
+
+function warningsRow(warnings: readonly KickWarning[]): ResultRow {
+  return row('warnings', '警告（結果は補正していない）',
+    warnings.length === 0 ? NOT_AVAILABLE : warnings.map((w) => WARNING_LABELS[w.code]).join('／'),
+    warnings.length === 0 ? '—' : warnings.map((w) => w.code).join(', '));
+}
+
+function joules(key: string, label: string, value: number): ResultRow {
+  return row(key, label, `${formatNumber(value, 2)} J`, `${formatNumber(value, 4)} J`);
+}
+
+/**
+ * 有限時間の接触の診断の行（05 §6.14.7・§6.15.7、P2-D1）。接近量 δ は足の面とボールの中心の接近で、
+ * ボールの変形として表示しない（AC-P2-06）。e* は減衰から決まる出力で、入力の e（P-07）ではない（spec 005 §7 の 11）。
+ */
+export function contactRows(contact: ContactResult, warnings: readonly KickWarning[]): ResultRow[] {
+  const ms = (t: number, digits = 2): string => `${formatNumber(t * 1000, digits)} ms`;
+  const rows: ResultRow[] = [
+    row('contactDuration', '接触時間 t_c', ms(contact.duration), `${formatNumber(contact.duration, 7)} s`),
+    row('endReason', '接触の終わり', END_REASON_LABELS[contact.endReason], contact.endReason),
+    row('maxApproach', '最大の接近量 δ_max（ボールの変形ではない）',
+      `${formatNumber(contact.maxApproach * 1000, 1)} mm（${ms(contact.maxApproachTime)}）`,
+      `${formatNumber(contact.maxApproach, 5)} m（${formatNumber(contact.maxApproachTime, 7)} s）`),
+    row('peakNormalForce', '法線力の最大',
+      `${formatNumber(contact.peakNormalForce, 0)} N（${ms(contact.peakNormalForceTime)}）`,
+      `${formatNumber(contact.peakNormalForce, 2)} N（${formatNumber(contact.peakNormalForceTime, 7)} s）`),
+    row('contactImpulse', '力積 |∫F dt|（ボールに働く）', `${formatNumber(norm(contact.impulse), 3)} N·s`, `${vector(contact.impulse, 4)} N·s`),
+    row('effectiveRestitution', '実効の反発係数 e*（出力、05 §6.14.7）', formatNumber(contact.effectiveRestitution, 3), formatNumber(contact.effectiveRestitution, 5)),
+  ];
+  const e = contact.energy;
+  if (e) {
+    rows.push(
+      row('kineticEnergy', `運動エネルギーの合計（開始 → 終わり${contact.leg ? '、下腿を含む' : ''}）`,
+        `${formatNumber(e.kineticBefore, 2)} → ${formatNumber(e.kineticAfter, 2)} J`,
+        `${formatNumber(e.kineticBefore, 4)} → ${formatNumber(e.kineticAfter, 4)} J`),
+      joules('dampingWork', 'ボールの減衰の仕事', e.dampingWork),
+      joules('frictionWork', '摩擦の仕事', e.frictionWork),
+      joules('residualSpringEnergy', '終わりに残ったばねのエネルギー', e.residualSpringEnergy),
+      joules('gravityWork', '重力の仕事', e.gravityWork),
+    );
+  } else {
+    rows.push(row('kineticEnergy', 'エネルギーの収支', '回転する無限質量の足では定義しない（05 §6.14.7）', '—'));
+  }
+  rows.push(row('minVerticalForce', '接触力の鉛直成分の最小（負は地面へ押す向き）',
+    `${formatNumber(contact.minVerticalForce, 0)} N`, `${formatNumber(contact.minVerticalForce, 2)} N`));
+  const footV = contact.footAfter.linearVelocity;
+  rows.push(row('footVelocity', '接触の終わりの足の重心速度', `${formatNumber(msToKmh(norm(footV)), 1)} km/h`, `${vector(footV, 3)} m/s`));
+  const leg = contact.leg;
+  if (leg) {
+    const shankV = leg.shankAfter.linearVelocity;
+    rows.push(
+      row('shankVelocity', '接触の終わりの下腿の重心速度', `${formatNumber(msToKmh(norm(shankV)), 1)} km/h`, `${vector(shankV, 3)} m/s`),
+      row('maxAnkleRotation', '足首の回転のずれの最大 |θ_e|', `${formatNumber(radToDeg(leg.maxAnkleRotation), 1)}°`, `${formatNumber(leg.maxAnkleRotation, 4)} rad`),
+      row('ankleRotationAfter', '接触の終わりの足首の回転のずれ θ_e（下腿の物体座標）',
+        `${formatNumber(radToDeg(norm(leg.ankleRotationAfter)), 1)}°`, `${vector(leg.ankleRotationAfter, 4)} rad`),
+      row('maxJointGap', '足首（膝を動かすときは膝を含む）の食い違いの最大（拘束の誤差、05 §6.15.7）', `${formatNumber(leg.maxJointGap * 1000, 3)} mm`, `${leg.maxJointGap.toExponential(3)} m`),
+      joules('ankleSpringEnergy', '終わりの足首の回転のばねのエネルギー', leg.energy.ankleSpringEnergy),
+      joules('jointSpringEnergy', '終わりの足首・膝の並進のばねのエネルギー', leg.energy.jointSpringEnergy),
+      joules('ankleDampingWork', '足首の回転の減衰の仕事', leg.energy.ankleDampingWork),
+      joules('jointDampingWork', '足首・膝の並進の減衰の仕事', leg.energy.jointDampingWork),
+      joules('kneeDriveWork', '膝を動かす仕事（膝が自由なら 0）', leg.energy.kneeDriveWork),
+    );
+  }
+  rows.push(warningsRow(warnings));
   return rows;
 }

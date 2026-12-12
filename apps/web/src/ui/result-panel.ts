@@ -1,6 +1,6 @@
 // 測定値と衝突診断のパネル（T1.5-04、AC-09・AC-12）。表示単位の値と、Core の内部単位（SI）の値を併記する。
 import type { KickSimulationResult } from '@kick-dynamics/physics-core';
-import { diagnosticsRows, metricsRows, type ResultRow } from '../simulation/result-rows';
+import { contactRows, diagnosticsRows, metricsRows, type ResultRow } from '../simulation/result-rows';
 import { element, section } from './dom';
 
 function table(rows: readonly ResultRow[], testId: string): HTMLElement {
@@ -19,8 +19,8 @@ export function createResultPanel(): ResultPanel {
   const body = element('div', {});
   // 起動時から常に表示する（spec §6 の 1：結果パネルに「モデルは未検証」である旨を表示する）。
   const notice = element('p', { class: 'status error', 'data-testid': 'unverified-notice' },
-    'モデルは未検証です。実測との照合（06 の VAL）は未実施で、パラメータの多くは仮置きです。結果は定量的に正しいとは限りません。');
-  const root = section('測定値と衝突診断', notice, body);
+    'モデルは実測で検証されていません。一部の量（球速 / 足速、接触時間・力など）を文献の値と比べただけで（06 の VAL、合否なし）、パラメータの多くは仮置きです。結果は定量的に正しいとは限りません。');
+  const root = section('測定値と接触の診断', notice, body);
   const show = (result: KickSimulationResult | null): void => {
     if (!result) {
       body.replaceChildren(element('p', { class: 'hint' }, 'キックを実行すると表示されます。'));
@@ -28,9 +28,12 @@ export function createResultPanel(): ResultPanel {
     }
     body.replaceChildren(
       element('h3', {}, '測定値（05 §9）'), table(metricsRows(result.metrics), 'metrics'),
-      // 有限時間の接触（05 §6.14）の表示は P2-D1 で作る。それまでは瞬間衝突の結果だけを表示する。
       ...(result.impact !== null
-        ? [element('h3', {}, '衝突診断'), table(diagnosticsRows(result.impact, result.warnings), 'diagnostics')]
+        ? [element('h3', {}, '衝突診断（瞬間衝突）'), table(diagnosticsRows(result.impact, result.warnings), 'diagnostics')]
+        : []),
+      ...(result.contact !== null
+        ? [element('h3', {}, `接触の診断（有限時間の接触、${result.contact.leg ? '脚のモデルあり、05 §6.15' : '05 §6.14'}）`),
+          table(contactRows(result.contact, result.warnings), 'contact-diagnostics')]
         : []),
       element('p', { class: 'hint' }, `モデルの版 ${result.modelVersion}。`),
     );

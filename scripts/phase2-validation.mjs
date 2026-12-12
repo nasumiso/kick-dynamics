@@ -27,7 +27,7 @@ registerHooks({
 });
 
 const { DEFAULT_PARAMETER_SET: P } = await import(new URL('apps/web/src/params/default-parameter-set.ts', root).href);
-const { DEFAULT_SIMULATION_SETTINGS } = await import(new URL('apps/web/src/simulation/run-kick.ts', root).href);
+const { IMPULSE_SIMULATION_SETTINGS: DEFAULT_SIMULATION_SETTINGS } = await import(new URL('apps/web/src/simulation/run-kick.ts', root).href);
 const { INITIAL_KICK_STATE: K0, toKickInput } = await import(new URL('apps/web/src/kick/kick-state.ts', root).href);
 const { simulateKick, MODEL_VERSION } = await import(coreEntry);
 

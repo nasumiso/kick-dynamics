@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-20
-- 関連：[04-architecture.md](../04-architecture.md) §6、[02-requirements.md](../02-requirements.md) FR-20・NFR-05・NFR-06、spec AC-14、[OQ-19](../research/references-and-open-questions.md)、tasks T1.5-06
+- 関連：[04-architecture.md](../04-architecture.md) §6、[spec 005](../../specs/005-finite-contact/spec.md)（版 2）、[02-requirements.md](../02-requirements.md) FR-20・NFR-05・NFR-06、spec AC-14、[OQ-19](../research/references-and-open-questions.md)、tasks T1.5-06
 
 ## Context
 
@@ -19,6 +19,14 @@
 - 軌道は `Trajectory` の各 `Float64Array` を数値の配列にし、`sampleCount` を加える。
 - JSON は −0 を 0 として書くため、Lab は Core に渡す入力から −0 を除く（+0 にする）。出力した入力で再実行したときに、元と同じ計算になる。
 - 実装は Lab（`apps/web/src/export/result-json.ts`）に置く。Core は出力形式に依存しない。
+
+## 改定：版 2（2026-12-06、Phase 2 の P2-D1）
+
+- 有限時間の接触（05 §6.14）と脚のモデル（05 §6.15）の結果を出力するため、`schemaVersion` を 2 に上げた。方針は P2-A2（2026-11-26、人間が承認）で 04 §6 に決めたもの。形の詳細は 04 §6 の「結果の JSON」。
+- `result` に `contactModel` と `contact`（`ContactResult`、時間履歴 `history` は各列を同じ名前の数値の配列にして `sampleCount` を加えたもの。脚の列は `history.leg`）を加えた。`impact` は瞬間衝突のときだけ値を持ち、有限時間の接触では null。版 1 では `impact` は常に値で、有限時間の接触の結果は出力しなかった（同じ版で `impact` が null になると利用側が見分けられないため、2026-12-05、PR #34 のレビュー）。
+- 接触の履歴は間引かない（Δt_c ごとの全サンプル）。再実行には入力・パラメータ・設定だけで足り、履歴は結果の確認用。
+- 往復テスト（AC-14）は、有限時間の接触（脚なし・脚あり、膝は自由・膝を動かす、無限質量の足）にも広げた。履歴には −0 が出うる（接線力の成分など）。JSON は −0 を 0 として書くため、その要素は +0 として読み戻る（同じ物理量。それ以外はビット単位で一致）。
+- **大きさ**：Lab の既定の入力で、瞬間衝突 約 0.5 MB、有限時間の接触 約 8.2 MB、脚あり 約 14.3 MB（整形あり）。履歴の列が全サンプルで、整形の改行・字下げも大きい。小さくする方法（整形をやめる、履歴を間引く、別ファイルにする）は**未決定**で、読み込み機能を作るとき、または大きさが問題になったときに決める。
 
 ## Consequences
 

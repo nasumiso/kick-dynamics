@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE, type KickState } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { degToRad } from '../../src/units/units';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 
 const kick: KickState = { ...INITIAL_KICK_STATE, contactDirection: [-0.94, -0.34, 0], footElevation: degToRad(30) }; // 下から蹴り上げる
 const allOff: SimulationSettings = {
-  ...DEFAULT_SIMULATION_SETTINGS, forces: { gravity: true, drag: false, magnus: false, spinDecay: 'none' }, ground: 'stop-at-first-contact',
+  ...IMPULSE_SIMULATION_SETTINGS, forces: { gravity: true, drag: false, magnus: false, spinDecay: 'none' }, ground: 'stop-at-first-contact',
 };
 const g = DEFAULT_PARAMETER_SET.gravity.value!;
 
@@ -49,8 +49,8 @@ describe('AC-11 force terms on and off', () => {
 
 describe('AC-10 foot model switch', () => {
   it('runs with both foot models, and the infinite-mass foot gives the faster ball', () => {
-    const finite = run(kick, DEFAULT_SIMULATION_SETTINGS);
-    const wall = run({ ...kick, footModel: 'kinematic-wall' }, DEFAULT_SIMULATION_SETTINGS);
+    const finite = run(kick, IMPULSE_SIMULATION_SETTINGS);
+    const wall = run({ ...kick, footModel: 'kinematic-wall' }, IMPULSE_SIMULATION_SETTINGS);
     expect(finite.input.footModel).toBe('finite-mass');
     expect(wall.input.footModel).toBe('kinematic-wall');
     // 同じ足の速度でも、無限質量の足は衝突で減速しないため、ボールの初速が大きい（05 §6、VER-C12 の傾向）。

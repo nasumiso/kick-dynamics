@@ -1,12 +1,14 @@
 // T1.5-06：結果の出力（AC-14）。出力した JSON を読み戻し、その入力・パラメータ・設定で Core を再実行すると、
 // 同じ結果（軌道の全配列がビット単位で一致、衝突・測定値・警告も一致）になること（往復テスト、VER-S01）。
+// 版 2（P2-D1）：有限時間の接触（脚なし・脚あり）でも、接触の結果と時間履歴の全列が一致すること。
 import { simulateKick, type KickInput, type ParameterSet, type SimulationSettings } from '@kick-dynamics/physics-core';
 import { describe, expect, it } from 'vitest';
 import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION, resultFileName, toResultJson, type ResultFile } from '../../src/export/result-json';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { degToRad } from '../../src/units/units';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { withContactModel } from '../../src/ui/settings-panel';
 
 const states = [
   INITIAL_KICK_STATE,
@@ -19,10 +21,19 @@ const states = [
   },
 ];
 
+const COMPLIANT = withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'none');
+const cases: Array<[string, (typeof states)[number], SimulationSettings]> = [
+  ...states.map((state, i): [string, (typeof states)[number], SimulationSettings] => [`impulse, case ${i + 1}`, state, IMPULSE_SIMULATION_SETTINGS]),
+  ['compliant, no leg', states[1]!, COMPLIANT],
+  ['compliant, kinematic wall', states[2]!, COMPLIANT],
+  ['compliant, free knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee')],
+  ['compliant, driven knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'driven-knee')],
+];
+
 describe('result file (AC-14)', () => {
-  for (const [i, state] of states.entries()) {
-    it(`reproduces the same result when Core is run again from the exported input, parameters and settings (case ${i + 1})`, () => {
-      const outcome = runKick(state, DEFAULT_PARAMETER_SET, DEFAULT_SIMULATION_SETTINGS);
+  for (const [name, state, settings] of cases) {
+    it(`reproduces the same result when Core is run again from the exported input, parameters and settings (${name})`, () => {
+      const outcome = runKick(state, DEFAULT_PARAMETER_SET, settings);
       if (!outcome.ok) throw new Error(outcome.reason);
       const original = outcome.result;
       const file = JSON.parse(toResultJson(original, new Date('2026-10-20T04:35:12Z'))) as ResultFile;
@@ -50,14 +61,44 @@ describe('result file (AC-14)', () => {
       expect(file.result.impact).toEqual(JSON.parse(JSON.stringify(rerun.value.impact)));
       expect(file.result.metrics).toEqual(JSON.parse(JSON.stringify(rerun.value.metrics)));
       expect(file.result.warnings).toEqual(rerun.value.warnings);
+      expect(file.result.contactModel).toBe(rerun.value.contactModel);
+      // 版 2：瞬間衝突なら contact が null、有限時間の接触なら impact が null（利用側が見分けられる）。
+      const contact = rerun.value.contact;
+      if (contact === null) {
+        expect(file.result.contact).toBeNull();
+        expect(file.result.impact).not.toBeNull();
+        return;
+      }
+      expect(file.result.impact).toBeNull();
+      const json = file.result.contact!;
+      const { history, ...scalars } = contact;
+      const { history: jsonHistory, ...jsonScalars } = json;
+      expect(jsonScalars).toEqual(JSON.parse(JSON.stringify(scalars)));
+      expect(jsonHistory.sampleCount).toBe(history.time.length);
+      // 履歴には −0 が出うる（接線力の成分など）。JSON は −0 を 0 として書くため（ADR-0006）、−0 を +0 にして比べる。
+      // それ以外はビット単位で一致する。
+      const plusZero = (column: Float64Array): Float64Array => column.map((x) => x + 0);
+      const { leg, ...columns } = history;
+      for (const [key, column] of Object.entries(columns)) {
+        expect(Float64Array.from((jsonHistory as unknown as Record<string, number[]>)[key]!), key).toEqual(plusZero(column));
+      }
+      expect(jsonHistory.leg === null).toBe(leg === null);
+      if (leg && jsonHistory.leg) {
+        for (const [key, column] of Object.entries(leg)) {
+          expect(Float64Array.from((jsonHistory.leg as unknown as Record<string, number[]>)[key]!), `leg.${key}`).toEqual(plusZero(column));
+        }
+      }
     });
   }
 
-  it('refuses a finite-time contact result, which schema version 1 cannot represent (ADR-0006, PR #34 review)', () => {
-    const settings = { ...DEFAULT_SIMULATION_SETTINGS, contactModel: 'compliant' as const, contactMaxTime: 0.05 };
-    const result = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, settings);
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(() => toResultJson(result.result, new Date(0))).toThrow(/schema version 1/);
+  it('writes every column of the contact history, including the leg columns (schema version 2)', () => {
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const file = JSON.parse(toResultJson(outcome.result, new Date(0))) as ResultFile;
+    expect(file.schemaVersion).toBe(2);
+    const history = outcome.result.contact!.history;
+    expect(Object.keys(file.result.contact!.history).sort()).toEqual([...Object.keys(history), 'sampleCount'].sort());
+    expect(Object.keys(file.result.contact!.history.leg!).sort()).toEqual(Object.keys(history.leg!).sort());
   });
 
   it('names the file after the export time', () => {
