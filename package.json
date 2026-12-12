@@ -12,7 +12,9 @@
     "check:boundary": "node packages/physics-core/scripts/check-boundary.mjs",
     "check": "npm run typecheck && npm run check:boundary && npm test",
     "build": "npm run build -w @kick-dynamics/web",
-    "dev": "npm run dev -w @kick-dynamics/web"
+    "dev": "npm run dev -w @kick-dynamics/web",
+    "status": "node scripts/kickoff-status.mjs",
+    "status:write": "node scripts/kickoff-status.mjs --write"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
