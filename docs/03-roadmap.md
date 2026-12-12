@@ -13,6 +13,7 @@
 | Phase 1　点接触・瞬間衝突のブラウザ MVP | 完了 | 2026-11-15 | [spec 001](../specs/001-kick-prototype/spec.md)・[tasks](../specs/001-kick-prototype/tasks.md) |
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
+| U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 完了 | 2026-12-12 | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
@@ -63,6 +64,7 @@
 |---|---|---|---|---|
 | 1 | 点接触・瞬間衝突・剛体モデルのブラウザ MVP | Core（接触・飛翔・接地）、Lab（入力・3D 表示・再生・測定値）、VER テスト | [spec.md](../specs/001-kick-prototype/spec.md) の AC を満たし、Phase 1 の VER に合格。モデルは「実装検証済み・実測未照合」と明記 | — |
 | U1（仮称） | キック入力 UI の改善（[ADR-0010](decisions/0010-input-ui-before-a1.md)） | 打点パッド（ボールを水平に見た面で接触点を指定）、3D の回転ギズモ（矢印の先端と方位・仰角のリング）、離れる向きの入力の制限。Core は変えない | [spec 003](../specs/003-input-ui/spec.md) の AC-U を満たす | 1 |
+| U2（仮称） | 操作モードの切り替え（ユーザーの提案、2026-12-12） | 3D ビューのハンドルを操作モード（E 向き・W 打点（足の面）・Q 表示のみ）で切り替える。足の接触面上の接触位置 $(s_x, s_y)$ の移動ハンドル。Core は変えない | [spec 006](../specs/006-tool-modes/spec.md) の AC-U2 を満たす | U1 |
 | A1（仮称） | 空力の更新（V1 の結果による、[ADR-0009](decisions/0009-plan-after-v1.md)） | $C_L$ の速さ（$Re$）への依存、$C_D(Re)$ の表（Core の係数の型の追加）。回転減衰のモデルの選択を含めるかは仕様で決める | 仕様（未作成）で決める。VER と独立検証を行い、V1 の比較（VAL-04・VAL-10）をやり直す | 1、V1 |
 | 2 | 有限時間接触と簡易変形、脚のモデル | 時間発展型の接触ソルバー（点接触のばね）、足と下腿を足首でつなぐ最小の脚のモデル（Phase 4 から前倒し、ADR-0009）、接触時間・力履歴・変形の出力と可視化。接触領域は Phase 3 | 剛体極限で瞬間衝突モデルと整合（VER）。接触時間・力の実測照合を実施または未実施を明記 | 1 |
 | 3 | 面接触と足形状 | 足甲・内側・外側などの形状モデル、接触領域・圧力分布、滑り／固着 | キック種別の違いが入力条件（形状・姿勢・軌道）の違いから生じる（種別ごとの補正なし）。定量的妥当性は VAL で評価 | 1（2 と相互依存、§5） |
@@ -110,6 +112,7 @@ M1.3 の地面バウンドは M1.2 の地面交差イベント検出を使うた
 |---|---|---|---|
 | Phase 1 完了 | PM-1 | UM-2 | 実装検証済み（VAL は入手データ次第。未実施なら明記）。**到達（2026-11-15）**：PM-1 / UM-2、実装検証済み・実測未照合（VAL はすべて未実施。[Phase 1 検証レポート](reports/phase1-verification-report.md)） |
 | V1 完了（§8） | PM-1（変えない） | UM-2 | VAL のうち文献で比べられた項目は実測照合済み。比べられなかった項目は未検証のまま理由を記録。**到達（2026-11-15）**：VAL-01・VAL-10 と VAL-04 の一部が実測照合済み（文献）、VAL-02 は比べられなかった（[V1 検証レポート](reports/v1-validation-report.md)） |
+| U2 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-12-12）**：spec 006 の AC-U2 を確認 |
 | U1 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-11-22）**：spec 003 の AC-U を確認（AC-U06 の 3D クリックで方向を寄せる場面は関数のテストのみ） |
 | A1 完了 | PM-1（空力を更新） | UM-2 | 実装検証済み、VAL-04・VAL-10 を文献と再照合。**到達（2026-11-25）**：IV-07 の照合と差異の解決まで完了。VAL-04 の 30 m/s の軌道の差が 3.34 → 1.11 m（[A1 検証レポート](reports/a1-validation-report.md)） |
 | Phase 2 完了 | PM-2 | UM-2〜3 | 実装検証済み、接触時間・力は可能なら実測照合。**到達（2026-12-12）**：PM-2（変形は接近量で代用）/ UM-2。VER-K・VER-L に合格、IV-08・IV-09 の照合と差異の解決まで完了。VAL-06〜08 を文献と照合（合否なし、接触時間は約 2 割短い）、VAL-01 は脚で L-01 に近づいた（仮置きの値に依存）。VAL-07 の時間履歴は比べていない（[2a](reports/p2a-validation-report.md)・[2b 検証レポート](reports/p2b-validation-report.md)） |

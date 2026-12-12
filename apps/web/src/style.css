@@ -364,6 +364,26 @@ table.results td.si {
   font-weight: normal;
 }
 
+/* 操作モードのボタン（spec 006 §3.1）：3D ビューの左上 */
+.overlay-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(22, 27, 33, 0.85);
+  border-radius: 6px;
+}
+
+.overlay-toolbar button {
+  opacity: 0.6;
+}
+
+.overlay-toolbar button.active {
+  opacity: 1;
+  outline: 2px solid #ffd43b;
+
 /* 接触の時間グラフ（P2-D1） */
 .chart-figure {
   margin: 6px 0 10px;

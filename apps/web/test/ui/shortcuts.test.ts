@@ -10,6 +10,12 @@ describe('keyboard shortcuts', () => {
       .toEqual(['kick', 'reset', 'pause', 'replay', 'behind', null]);
   });
 
+  it('maps E, W and Q to the rotate, move and view-only modes (spec 006 §3)', () => {
+    expect(['KeyE', 'KeyW', 'KeyQ'].map((code) => shortcutAction({ ...plain, code }))).toEqual(['mode-rotate', 'mode-move', 'mode-view']);
+    expect(shortcutAction({ ...plain, code: 'KeyW', inEditable: true })).toBeNull();
+    expect(shortcutAction({ ...plain, code: 'KeyW', metaKey: true })).toBeNull(); // ⌘W（タブを閉じる）を妨げない
+  });
+
   it('ignores modified keys, key repeat and typing in an input', () => {
     for (const change of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { inEditable: true }]) {
       expect(shortcutAction({ ...plain, code: 'KeyR', ...change })).toBeNull();

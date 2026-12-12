@@ -1,6 +1,6 @@
 // キーボードショートカット（反復操作の補助、表示層だけ）。対応するボタンを押したのと同じ動作にする。
 
-export type ShortcutAction = 'kick' | 'reset' | 'pause' | 'replay' | 'behind';
+export type ShortcutAction = 'kick' | 'reset' | 'pause' | 'replay' | 'behind' | 'mode-rotate' | 'mode-move' | 'mode-view';
 
 /** 操作ごとのキー。表示（ボタンのキー表記・ツールチップ・一覧）にも使う。 */
 export const SHORTCUT_KEYS: Readonly<Record<ShortcutAction, { readonly code: string; readonly label: string }>> = {
@@ -9,6 +9,10 @@ export const SHORTCUT_KEYS: Readonly<Record<ShortcutAction, { readonly code: str
   pause: { code: 'Space', label: 'Space' },
   replay: { code: 'KeyP', label: 'P' },
   behind: { code: 'KeyV', label: 'V' },
+  // 操作モード（spec 006 §3、Unity のツールの切り替えにならう）。R は初期位置に戻すのまま（拡大縮小はない）。
+  'mode-rotate': { code: 'KeyE', label: 'E' },
+  'mode-move': { code: 'KeyW', label: 'W' },
+  'mode-view': { code: 'KeyQ', label: 'Q' },
 };
 
 export interface KeyLike {
@@ -75,5 +79,5 @@ export function shortcutButton(text: string, action: ShortcutAction, testId: str
 /** パネルに出すショートカットの一覧の文言。 */
 export function shortcutSummary(): string {
   const k = SHORTCUT_KEYS;
-  return `キーボード：${k.kick.label} キック、${k.reset.label} 初期位置に戻す、${k.pause.label} 一時停止／再開、${k.replay.label} リプレイ、${k.behind.label} 足の後ろから見る（数値の入力欄・選択欄にフォーカスがあるときは効きません）`;
+  return `キーボード：${k.kick.label} キック、${k.reset.label} 初期位置に戻す、${k.pause.label} 一時停止／再開、${k.replay.label} リプレイ、${k.behind.label} 足の後ろから見る、${k['mode-rotate'].label} 向き・${k['mode-move'].label} 打点（足の面）・${k['mode-view'].label} 表示のみのモード（数値の入力欄・選択欄にフォーカスがあるときは効きません）`;
 }
