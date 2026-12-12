@@ -13,6 +13,7 @@
 | Phase 1　点接触・瞬間衝突のブラウザ MVP | 完了 | 2026-11-15 | [spec 001](../specs/001-kick-prototype/spec.md)・[tasks](../specs/001-kick-prototype/tasks.md) |
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
+| U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 仕様を承認（2026-12-12）、実装は未着手 | — | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | **Phase 2　点接触のばね・脚のモデル** | **作業中**（2a の仕様を確定、P2-A2） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
@@ -63,6 +64,7 @@
 |---|---|---|---|---|
 | 1 | 点接触・瞬間衝突・剛体モデルのブラウザ MVP | Core（接触・飛翔・接地）、Lab（入力・3D 表示・再生・測定値）、VER テスト | [spec.md](../specs/001-kick-prototype/spec.md) の AC を満たし、Phase 1 の VER に合格。モデルは「実装検証済み・実測未照合」と明記 | — |
 | U1（仮称） | キック入力 UI の改善（[ADR-0010](decisions/0010-input-ui-before-a1.md)） | 打点パッド（ボールを水平に見た面で接触点を指定）、3D の回転ギズモ（矢印の先端と方位・仰角のリング）、離れる向きの入力の制限。Core は変えない | [spec 003](../specs/003-input-ui/spec.md) の AC-U を満たす | 1 |
+| U2（仮称） | 操作モードの切り替え（ユーザーの提案、2026-12-12） | 3D ビューのハンドルを操作モード（E 向き・W 打点（足の面）・Q 表示のみ）で切り替える。足の接触面上の接触位置 $(s_x, s_y)$ の移動ハンドル。Core は変えない | [spec 006](../specs/006-tool-modes/spec.md) の AC-U2 を満たす | U1 |
 | A1（仮称） | 空力の更新（V1 の結果による、[ADR-0009](decisions/0009-plan-after-v1.md)） | $C_L$ の速さ（$Re$）への依存、$C_D(Re)$ の表（Core の係数の型の追加）。回転減衰のモデルの選択を含めるかは仕様で決める | 仕様（未作成）で決める。VER と独立検証を行い、V1 の比較（VAL-04・VAL-10）をやり直す | 1、V1 |
 | 2 | 有限時間接触と簡易変形、脚のモデル | 時間発展型の接触ソルバー（点接触のばね）、足と下腿を足首でつなぐ最小の脚のモデル（Phase 4 から前倒し、ADR-0009）、接触時間・力履歴・変形の出力と可視化。接触領域は Phase 3 | 剛体極限で瞬間衝突モデルと整合（VER）。接触時間・力の実測照合を実施または未実施を明記 | 1 |
 | 3 | 面接触と足形状 | 足甲・内側・外側などの形状モデル、接触領域・圧力分布、滑り／固着 | キック種別の違いが入力条件（形状・姿勢・軌道）の違いから生じる（種別ごとの補正なし）。定量的妥当性は VAL で評価 | 1（2 と相互依存、§5） |

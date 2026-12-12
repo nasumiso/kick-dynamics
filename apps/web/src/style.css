@@ -363,3 +363,24 @@ table.results td.si {
   color: #9aa4ae;
   font-weight: normal;
 }
+
+/* 操作モードのボタン（spec 006 §3.1）：3D ビューの左上 */
+.overlay-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(22, 27, 33, 0.85);
+  border-radius: 6px;
+}
+
+.overlay-toolbar button {
+  opacity: 0.6;
+}
+
+.overlay-toolbar button.active {
+  opacity: 1;
+  outline: 2px solid #ffd43b;
+}

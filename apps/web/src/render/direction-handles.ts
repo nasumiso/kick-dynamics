@@ -108,6 +108,10 @@ export interface DirectionHandles {
   readonly update: (state: HandleState | null) => void;
   /** 毎フレーム呼ぶ：画面上の大きさを一定に保つ */
   readonly fitToScreen: () => void;
+  /**
+   * リングと先端の球を掴めるか（操作モード、spec 006 §3）。false の間はリング・先端を隠して掴めなくし、照準線だけを表示する。
+   */
+  readonly setInteractive: (interactive: boolean) => void;
 }
 
 export interface DirectionHandleOptions {
@@ -169,6 +173,7 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   const kinds = new Map<THREE.Object3D, HandleKind>([[tipPick, 'tip'], [azimuthPick, 'azimuth'], [elevationPick, 'elevation']]);
 
   let state: HandleState | null = null;
+  let interactive = true;
   let hovered: HandleKind | null = null;
   let drag: {
     readonly kind: HandleKind;
@@ -296,7 +301,7 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const pick = (event: PointerEvent): { kind: HandleKind; point: THREE.Vector3 } | null => {
-    if (!state) return null;
+    if (!state || !interactive) return null;
     const rect = dom.getBoundingClientRect();
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
@@ -392,5 +397,18 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   dom.addEventListener('pointerup', release, { capture: true });
   dom.addEventListener('pointercancel', release, { capture: true });
 
-  return { object: root, update, fitToScreen };
+  const setInteractive = (next: boolean): void => {
+    if (next === interactive) return;
+    interactive = next;
+    rings.visible = next;
+    tip.visible = next;
+    if (!next) {
+      drag = null;
+      hovered = null;
+      dom.style.cursor = '';
+    }
+    repaint();
+  };
+
+  return { object: root, update, fitToScreen, setInteractive };
 }

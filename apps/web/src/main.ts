@@ -15,10 +15,13 @@ import { createDisplayPanel, DEFAULT_DISPLAY_SETTINGS, type DisplaySettings } fr
 import { createSceneView } from './render/scene-view';
 import { createVelocityArrow, velocityArrowGeometry } from './render/velocity-arrow';
 import { createDirectionHandles } from './render/direction-handles';
+import { clampFaceLocation, createMoveHandles } from './render/move-handles';
 import { behindView } from './render/camera-presets';
 import { clampHitToRange, directionFromHit, directionTowardContact, hitOffset, limitDirection, onPadSide, padFrame, selectableHit } from './kick/contact-frame';
 import { KICK_INPUT_RANGES } from './kick/kick-state';
 import { createHitPad, createNotice } from './ui/hit-pad';
+import { DEFAULT_TOOL_MODE, grabbableHandles, type ToolMode } from './kick/tool-mode';
+import { createToolBar } from './ui/tool-bar';
 import type { DirectionAngles } from './units/direction';
 import { createContactPanel } from './ui/contact-panel';
 import { createKickPanel } from './ui/kick-panel';
@@ -52,6 +55,7 @@ const marker = createContactMarker(radius);
 ball.add(marker);
 const foot = createFootMesh(WORKING_FOOT);
 view.scene.add(foot);
+const footAxes = foot.getObjectByName('foot-axes')!;
 const velocityArrow = createVelocityArrow();
 view.scene.add(velocityArrow.object);
 // 方向のハンドル（spec 003 §4）。接触点のピッキングより先に登録し、掴んだときはクリックとカメラ操作に渡さない。
@@ -60,6 +64,16 @@ const directionHandles = createDirectionHandles({
 });
 view.scene.add(directionHandles.object);
 view.onFrame(() => directionHandles.fitToScreen()); // 画面上で一定の大きさに保つ
+// 足の接触面の移動ハンドル（spec 006 §4、打点のモード）。ドラッグで足を動かし、(s_x, s_y) を変える。
+const moveHandles = createMoveHandles({
+  dom: view.renderer.domElement, camera: view.camera, onDrag: (requested) => {
+    kick = { ...kick, footContactLocation: clampFaceLocation(requested, WORKING_FOOT.shape.dimensions) };
+    kickPanel.setValues(toFormValues(kick));
+    render();
+  },
+});
+view.scene.add(moveHandles.object);
+view.onFrame(() => moveHandles.fitToScreen());
 // 打点パッドと知らせ（3D ビューの右下・上に重ねる）
 const notice = createNotice();
 /** 打点パッドの視点の水平の向き（カメラから注視点への向きの方位角）。カメラが真上にあるときは前の値を使う。 */
@@ -94,7 +108,14 @@ view.onFrame(() => {
   showHitPad(clock === null);
 });
 padAzimuth = cameraAzimuth();
-viewport.append(notice.root, hitPad.root);
+// 操作モード（spec 006 §3）：3D ビューのハンドルをモードで切り替える。モードはキックとリセットで変わらない。
+let toolMode: ToolMode = DEFAULT_TOOL_MODE;
+const toolBar = createToolBar(toolMode, (mode) => {
+  toolMode = mode;
+  toolBar.show(mode);
+  render();
+});
+viewport.append(notice.root, hitPad.root, toolBar.root);
 
 const contactPanel = createContactPanel();
 panel.append(contactPanel.root);
@@ -146,6 +167,7 @@ function render(): void {
   // 足の速度 v_A^p の矢印（入力の確認用）。ボールは原点で静止している前提で接触点を求める。
   const arrow = atRest ? velocityArrowGeometry([0, radius, 0], radius, kick.contactDirection, input.footContactPointVelocity) : null;
   velocityArrow.update(arrow);
+  directionHandles.setInteractive(grabbableHandles(toolMode).rotateGizmo);
   directionHandles.update(arrow ? { contact: arrow.origin, d: kick.contactDirection, angles: footAngles(kick) } : null);
   showHitPad(atRest);
   const pose = footPose(input, WORKING_GEOMETRY);
@@ -154,6 +176,11 @@ function render(): void {
     toThreeVector(pose.value.position, foot.position);
     toThreeQuaternion(pose.value.orientation, foot.quaternion);
   }
+  // 打点のモードでは、足の物体座標の軸（同じ色の矢印）を隠し、移動ハンドルと見分けやすくする（表示だけ）。
+  footAxes.visible = !grabbableHandles(toolMode).moveHandle;
+  moveHandles.update(atRest && pose.ok && grabbableHandles(toolMode).moveHandle
+    ? { contact: pose.value.contactPoint, orientation: pose.value.orientation, faceLocation: kick.footContactLocation, dimensions: WORKING_FOOT.shape.dimensions }
+    : null);
 }
 
 installContactPicker(view.renderer.domElement, view.camera, ball, (d) => {
