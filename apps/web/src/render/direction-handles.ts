@@ -5,11 +5,19 @@
 // - 矢印の先端の球を掴むと、先端がマウスに付いてくるように ψ・θ を同時に変える。
 // 求めた向きは onDrag で知らせ、範囲の制限（打点の上限）は呼び出し側で contact-frame の関数を使って行う。
 // 円は、回すとその位置へ来る向きが範囲外の部分を灰色で描く。掴んだ・指している円は黄色にする。
+// 2026-12-08 の改訂（spec 003 §4）：
+// - 照準線：接触点から足の移動方向へ、ボールを貫いて長く伸ばした線。どちらのリングを回しても、この線が左右・上下に振れる。
+//   足の移動方向であって、ボールの飛ぶ向きではない（AGENTS.md のルール 3。打点がずれると飛ぶ向きは変わる）。
+// - 回した角度の扇形：リングを掴んでいる間、掴んだときの角度から今の角度までをリングの面に塗る（3D ツールの回転ギズモと同じ）。
 import type { Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
 import { withinHitLimit, type ElevationRange } from '../kick/contact-frame';
 import { anglesToDirection, type DirectionAngles } from '../units/direction';
 import { ARROW_LENGTH, OVERLAY_RENDER_ORDER } from './velocity-arrow';
+
+function wrapToPi(x: number): number {
+  return Math.atan2(Math.sin(x), Math.cos(x));
+}
 
 export type HandleKind = 'tip' | 'azimuth' | 'elevation';
 
@@ -43,6 +51,29 @@ export function tipDragAngles(delta: readonly [number, number], jPsi: readonly [
   return [(c * u - b * v) / det, (a * v - b * u) / det];
 }
 
+/**
+ * 扇形の頂点（局所の xz 面の単位円、中心と弧の点の三角形の並び）。角 from → to（rad）の弧を segments 個以上に分ける。
+ * φ の点は (cos φ, 0, sin φ)：水平のリングでは ψ、仰角のリングの枠（x = 水平の向き、z = 上）では θ と同じ向き。
+ */
+export function sectorPositions(from: number, to: number, minSegments = 4): Float32Array {
+  const segments = Math.max(minSegments, Math.ceil(Math.abs(to - from) / (Math.PI / 64)));
+  const out = new Float32Array(segments * 9);
+  for (let k = 0; k < segments; k++) {
+    const a = from + ((to - from) * k) / segments;
+    const b = from + ((to - from) * (k + 1)) / segments;
+    out.set([0, 0, 0, Math.cos(a), 0, Math.sin(a), Math.cos(b), 0, Math.sin(b)], k * 9);
+  }
+  return out;
+}
+
+/** 照準線の長さ m（表示専用の値、仮）。ボールの直径（約 0.22 m）より十分長く、既定の視点で画面の奥まで届く長さ。 */
+export const AIM_LINE_LENGTH = 4;
+
+/** 照準線の両端：接触点から、足の移動方向 f（単位ベクトル）へ AIM_LINE_LENGTH。 */
+export function aimLineEnds(contact: Vec3, f: Vec3, length = AIM_LINE_LENGTH): [Vec3, Vec3] {
+  return [contact, [contact[0] + length * f[0], contact[1] + length * f[1], contact[2] + length * f[2]]];
+}
+
 /** 表示の値（画面上の px。ギズモはカメラからの距離に合わせて大きさを変え、画面上で一定に見せる）。 */
 const RING_PX = 85;
 const TUBE_PX = 2.2;
@@ -59,6 +90,10 @@ const ELEVATION_COLOR = new THREE.Color(0xfa5252);
 const OUT_OF_RANGE_COLOR = new THREE.Color(0x6b7580);
 const ACTIVE_COLOR = new THREE.Color(0xffd43b);
 const TIP_COLOR = new THREE.Color(0xf1f3f5);
+/** 扇形の不透明度・照準線の色と不透明度（表示の値） */
+const SECTOR_OPACITY = 0.38;
+const AIM_LINE_COLOR = 0xffffff;
+const AIM_LINE_OPACITY = 0.75;
 
 /** 単位円（局所座標の xz 面）の管。頂点の色は後で塗る。 */
 function ringGeometry(tubeRadius: number): THREE.TorusGeometry {
@@ -114,7 +149,23 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   const tipPick = new THREE.Mesh(new THREE.SphereGeometry(TIP_PICK_PX / TIP_PX, 12, 8), hidden);
   tip.add(tipMesh, tipPick);
   for (const mesh of [azimuthMesh, elevationMesh, tipMesh]) mesh.renderOrder = OVERLAY_RENDER_ORDER + 1;
-  root.add(rings, tip);
+  // 回した角度の扇形（掴んでいる間だけ）。水平のリングでは rings の直下、仰角のリングでは elevationFrame の下に置く。
+  const sectorMaterial = new THREE.MeshBasicMaterial({
+    color: ACTIVE_COLOR, transparent: true, opacity: SECTOR_OPACITY, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+  });
+  const sector = new THREE.Mesh(new THREE.BufferGeometry(), sectorMaterial);
+  sector.renderOrder = OVERLAY_RENDER_ORDER;
+  sector.visible = false;
+  // 照準線（ワールド座標で引く。画面上の大きさは変えない）
+  const aimGeometry = new THREE.BufferGeometry();
+  aimGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const aimLine = new THREE.Line(aimGeometry, new THREE.LineDashedMaterial({
+    color: AIM_LINE_COLOR, dashSize: 0.08, gapSize: 0.05, transparent: true, opacity: AIM_LINE_OPACITY, depthTest: false, depthWrite: false,
+  }));
+  aimLine.name = 'aim-line';
+  aimLine.renderOrder = OVERLAY_RENDER_ORDER;
+  aimLine.frustumCulled = false;
+  root.add(rings, tip, aimLine);
   const kinds = new Map<THREE.Object3D, HandleKind>([[tipPick, 'tip'], [azimuthPick, 'azimuth'], [elevationPick, 'elevation']]);
 
   let state: HandleState | null = null;
@@ -166,7 +217,26 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     (azimuthKnob.material as THREE.MeshBasicMaterial).opacity = opacity('azimuth');
     (elevationMesh.material as THREE.MeshBasicMaterial).opacity = opacity('elevation');
     (elevationKnob.material as THREE.MeshBasicMaterial).opacity = opacity('elevation');
+    updateSector();
   };
+
+  /** 掴んだリングの、掴んだときの角度から今の角度までの扇形。リング以外（先端）を掴んでいる・掴んでいないときは隠す。 */
+  function updateSector(): void {
+    if (!drag || drag.kind === 'tip' || !state) {
+      sector.visible = false;
+      return;
+    }
+    const from = drag.kind === 'azimuth' ? drag.start.azimuth : drag.start.elevation;
+    // 方位は ±π をまたぎうるので、掴んだときの角度からの短い向きの差で塗る（1 回のドラッグは ±π の手前までに制限している）。
+    const to = drag.kind === 'azimuth' ? from + wrapToPi(state.angles.azimuth - from) : state.angles.elevation;
+    const parent = drag.kind === 'azimuth' ? rings : elevationFrame;
+    if (sector.parent !== parent) parent.add(sector);
+    sector.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(sectorPositions(from, to), 3));
+    sector.geometry = geometry;
+    sector.visible = to !== from;
+  }
 
   const update = (next: HandleState | null): void => {
     state = next;
@@ -185,6 +255,12 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     azimuthKnob.position.set(Math.cos(angles.azimuth), 0, Math.sin(angles.azimuth));
     elevationKnob.position.set(Math.cos(angles.elevation), 0, Math.sin(angles.elevation));
     const f = anglesToDirection(angles);
+    const [a, b] = aimLineEnds(contact, f);
+    const aim = aimGeometry.getAttribute('position') as THREE.BufferAttribute;
+    aim.setXYZ(0, a[0], a[1], a[2]);
+    aim.setXYZ(1, b[0], b[1], b[2]);
+    aim.needsUpdate = true;
+    aimLine.computeLineDistances();
     tip.position.set(contact[0] + ARROW_LENGTH * f[0], contact[1] + ARROW_LENGTH * f[1], contact[2] + ARROW_LENGTH * f[2]);
     repaint();
     fitToScreen();

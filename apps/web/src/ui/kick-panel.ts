@@ -106,7 +106,7 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
   const root = section('キック入力（数値入力）',
     speed.row,
     speedMs,
-    element('p', { class: 'hint' }, '足の移動方向（接触点での足の速度 v_A^p の向き）。3D ビューの矢印の先端の白い球か、回転ギズモの緑のリング（方位）・赤のリング（仰角）をドラッグしても変えられます。入力の範囲外の向き（リングの灰色の部分）へは動きません。'),
+    element('p', { class: 'hint' }, '足の移動方向（接触点での足の速度 v_A^p の向き）。3D ビューの矢印の先端の白い球か、回転ギズモの緑のリング（方位）・赤のリング（仰角）をドラッグしても変えられます。入力の範囲外の向き（リングの灰色の部分）へは動きません。白の破線は足の移動方向の照準線で、ボールの飛ぶ向きではありません（打点が芯からずれると、飛ぶ向きは摩擦と回転で変わります）。'),
     azimuth.row,
     elevation.row,
     roll.row,
