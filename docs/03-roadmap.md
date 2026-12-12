@@ -13,7 +13,7 @@
 | Phase 1　点接触・瞬間衝突のブラウザ MVP | 完了 | 2026-11-15 | [spec 001](../specs/001-kick-prototype/spec.md)・[tasks](../specs/001-kick-prototype/tasks.md) |
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
-| U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 仕様を承認（2026-12-12）、実装は未着手 | — | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
+| U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 完了 | 2026-12-12 | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | **Phase 2　点接触のばね・脚のモデル** | **作業中**（2a の仕様を確定、P2-A2） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
@@ -112,6 +112,7 @@ M1.3 の地面バウンドは M1.2 の地面交差イベント検出を使うた
 |---|---|---|---|
 | Phase 1 完了 | PM-1 | UM-2 | 実装検証済み（VAL は入手データ次第。未実施なら明記）。**到達（2026-11-15）**：PM-1 / UM-2、実装検証済み・実測未照合（VAL はすべて未実施。[Phase 1 検証レポート](reports/phase1-verification-report.md)） |
 | V1 完了（§8） | PM-1（変えない） | UM-2 | VAL のうち文献で比べられた項目は実測照合済み。比べられなかった項目は未検証のまま理由を記録。**到達（2026-11-15）**：VAL-01・VAL-10 と VAL-04 の一部が実測照合済み（文献）、VAL-02 は比べられなかった（[V1 検証レポート](reports/v1-validation-report.md)） |
+| U2 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-12-12）**：spec 006 の AC-U2 を確認 |
 | U1 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-11-22）**：spec 003 の AC-U を確認（AC-U06 の 3D クリックで方向を寄せる場面は関数のテストのみ） |
 | A1 完了 | PM-1（空力を更新） | UM-2 | 実装検証済み、VAL-04・VAL-10 を文献と再照合。**到達（2026-11-25）**：IV-07 の照合と差異の解決まで完了。VAL-04 の 30 m/s の軌道の差が 3.34 → 1.11 m（[A1 検証レポート](reports/a1-validation-report.md)） |
 | Phase 2 完了 | PM-2 | UM-2〜3 | 実装検証済み、接触時間・力は可能なら実測照合 |
