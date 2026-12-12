@@ -6,7 +6,7 @@
 
 > 2026-12-12 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 2（点接触のばね・脚のモデル）の締め**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。2a・2b の実装・照合・VAL を終え、Lab で接触モデルを切り替えられるようにし（P2-D1）、Lab の既定を有限時間の接触 ＋ 脚にした（P2-D2、2026-12-12、ADR-0013）。次は文書の更新と完了の確認（P2-D3））。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
+**いま：Phase 2 は完了（2026-12-12）**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)、[Phase 2a](reports/p2a-validation-report.md)・[Phase 2b 検証レポート](reports/p2b-validation-report.md)）。Lab の既定は有限時間の接触 ＋ 脚（ADR-0013）。操作モードの切り替え（U2）も完了。次は Phase 3（面接触・足形状）の計画（未着手、ADR-0009）
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
@@ -14,12 +14,12 @@
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
-| **Phase 2　点接触のばね・脚のモデル** | **作業中**（P2-D2 まで完了。次は P2-D3） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
+| Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
-成熟度の現在：物理モデル PM-1（空力を更新、Phase 2 の接触と脚を追加、`MODEL_VERSION` `0.3.0`。Lab の既定は有限時間の接触 ＋ 脚、ADR-0013）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
+成熟度の現在：物理モデル PM-2（有限時間の点接触と最小の脚のモデル。ボールの変形は接近量で代用。`MODEL_VERSION` `0.3.0`。Lab の既定は有限時間の接触 ＋ 脚、ADR-0013）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
 
 ## 1. 方針
 
@@ -112,7 +112,7 @@ M1.3 の地面バウンドは M1.2 の地面交差イベント検出を使うた
 | V1 完了（§8） | PM-1（変えない） | UM-2 | VAL のうち文献で比べられた項目は実測照合済み。比べられなかった項目は未検証のまま理由を記録。**到達（2026-11-15）**：VAL-01・VAL-10 と VAL-04 の一部が実測照合済み（文献）、VAL-02 は比べられなかった（[V1 検証レポート](reports/v1-validation-report.md)） |
 | U1 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-11-22）**：spec 003 の AC-U を確認（AC-U06 の 3D クリックで方向を寄せる場面は関数のテストのみ） |
 | A1 完了 | PM-1（空力を更新） | UM-2 | 実装検証済み、VAL-04・VAL-10 を文献と再照合。**到達（2026-11-25）**：IV-07 の照合と差異の解決まで完了。VAL-04 の 30 m/s の軌道の差が 3.34 → 1.11 m（[A1 検証レポート](reports/a1-validation-report.md)） |
-| Phase 2 完了 | PM-2 | UM-2〜3 | 実装検証済み、接触時間・力は可能なら実測照合 |
+| Phase 2 完了 | PM-2 | UM-2〜3 | 実装検証済み、接触時間・力は可能なら実測照合。**到達（2026-12-12）**：PM-2（変形は接近量で代用）/ UM-2。VER-K・VER-L に合格、IV-08・IV-09 の照合と差異の解決まで完了。VAL-06〜08 を文献と照合（合否なし、接触時間は約 2 割短い）、VAL-01 は脚で L-01 に近づいた（仮置きの値に依存）。VAL-07 の時間履歴は比べていない（[2a](reports/p2a-validation-report.md)・[2b 検証レポート](reports/p2b-validation-report.md)） |
 | Phase 3 完了 | PM-3 | UM-3 | 同上 |
 | Phase 4 完了 | PM-4 | UM-3 | 主要量の実測照合済み |
 | Phase 5 | PM-1 以上（ゲームが使う Core の版による） | UM-4 | ゲーム側の変更が Core の結果を変えないことの回帰テスト |

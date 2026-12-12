@@ -19,7 +19,7 @@ export function createResultPanel(): ResultPanel {
   const body = element('div', {});
   // 起動時から常に表示する（spec §6 の 1：結果パネルに「モデルは未検証」である旨を表示する）。
   const notice = element('p', { class: 'status error', 'data-testid': 'unverified-notice' },
-    'モデルは未検証です。実測との照合（06 の VAL）は未実施で、パラメータの多くは仮置きです。結果は定量的に正しいとは限りません。');
+    'モデルは実測で検証されていません。一部の量（球速 / 足速、接触時間・力など）を文献の値と比べただけで（06 の VAL、合否なし）、パラメータの多くは仮置きです。結果は定量的に正しいとは限りません。');
   const root = section('測定値と接触の診断', notice, body);
   const show = (result: KickSimulationResult | null): void => {
     if (!result) {

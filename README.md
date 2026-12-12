@@ -2,7 +2,7 @@
 
 *The Physics Behind Every Kick.*
 
-> **開発段階：Phase 1（点接触・瞬間衝突・剛体モデルのブラウザ MVP）完了（2026-11-15）**
+> **開発段階：Phase 2（有限時間の点接触・最小の脚のモデル）完了（2026-12-12）**
 > モデルは「実装検証済み・実測未照合」です。数式どおりに計算されることは自動テストで確かめていますが、実際のキックを再現しているかは実測と比べていません。表示される軌道・測定値を、現実の予測として使わないでください。
 
 ## 概要
@@ -34,20 +34,20 @@ KickDynamics は、キックの物理現象を解明・再現することを目�
 
 ## 現在の状態
 
-2026-11-15 時点。
+2026-12-12 時点。
 
 | 項目 | 状態 |
 |---|---|
-| 成熟度 | 物理モデル PM-1、機能 UI UM-2（[03 §2](docs/03-roadmap.md)） |
-| KickDynamics Core（`packages/physics-core/`） | Phase 1 のモデル（瞬間点接触・飛翔・バウンドと転がり）を実装。モデルの版 `0.3.0`（[ADR-0008](docs/decisions/0008-model-version.md)。V1 の後に $\kappa$ を文献値へ、A1 で空力係数を $(Re, S)$ の表へ置き換え、Phase 2 で有限時間の接触と脚のモデルを加えた。Lab の既定は有限時間の接触 ＋ 脚、[ADR-0013](docs/decisions/0013-lab-default-contact-model.md)） |
-| KickDynamics Lab（`apps/web/`） | キック入力・3D 表示・軌道の再生・測定値と衝突診断・パラメータの確からしさの表示・結果の JSON 出力を実装。静的ビルドで配信できる。対象ブラウザはデスクトップの Chrome の最新版だけ（OQ-20） |
-| 数理・実装検証（VER） | Phase 1 の項目はすべて自動テストで合格（[検証レポート](docs/reports/phase1-verification-report.md)）。許容誤差は、厳密な判定を除いて仮置き（OQ-13） |
-| 独立検証（IV） | IV-01〜IV-05 の照合と差異の解決が終わった。IV-06 は Phase 1 では実施しない |
-| 実測データとの照合（VAL） | 文献の値と比較した（V1、[V1 検証レポート](docs/reports/v1-validation-report.md)）。VAL-01・VAL-10 と VAL-04 の一部が実測照合済み（合否は付けていない）。VAL-02 は比べられる実測がなかった |
+| 成熟度 | 物理モデル PM-2、機能 UI UM-2（[03 §2](docs/03-roadmap.md)） |
+| KickDynamics Core（`packages/physics-core/`） | Phase 1 のモデル（瞬間点接触・飛翔・バウンドと転がり）と Phase 2 のモデル（有限時間の点接触、足首でつないだ下腿）を実装。モデルの版 `0.3.0`（[ADR-0008](docs/decisions/0008-model-version.md)。V1 の後に $\kappa$ を文献値へ、A1 で空力係数を $(Re, S)$ の表へ置き換え、Phase 2 で有限時間の接触と脚のモデルを加えた。Lab の既定は有限時間の接触 ＋ 脚、[ADR-0013](docs/decisions/0013-lab-default-contact-model.md)） |
+| KickDynamics Lab（`apps/web/`） | キック入力（操作モード W・E・Q、回転ギズモ・移動ハンドル）・3D 表示・軌道の再生（接触中のスロー再生）・接触の時間グラフ・測定値と接触の診断・パラメータの確からしさの表示・結果の JSON 出力を実装。静的ビルドで配信できる。対象ブラウザはデスクトップの Chrome の最新版だけ（OQ-20） |
+| 数理・実装検証（VER） | Phase 1・Phase 2 の項目はすべて自動テストで合格（[Phase 1 検証レポート](docs/reports/phase1-verification-report.md)、06 §4.6・§4.7）。許容誤差は、厳密な判定を除いて仮置き（OQ-13） |
+| 独立検証（IV） | IV-01〜IV-05、IV-07（空力）、IV-08・IV-09（Phase 2）の照合と差異の解決が終わった。IV-06 は実施していない |
+| 実測データとの照合（VAL） | 文献の値と比較した（V1、[V1 検証レポート](docs/reports/v1-validation-report.md)）。VAL-01・VAL-10 と VAL-04 の一部が実測照合済み（合否は付けていない）。VAL-02 は比べられる実測がなかった。Phase 2 で VAL-06〜08（接触時間・力・変形）を文献と照合し、VAL-01 をやり直した（[2a](docs/reports/p2a-validation-report.md)・[2b 検証レポート](docs/reports/p2b-validation-report.md)） |
 | パラメータ | 大半が仮置き（[05 §10.2](docs/05-physics-model.md)） |
 | ライセンス | 未決定 |
 
-文献による妥当性確認（V1、[03 §8](docs/03-roadmap.md)）は完了しました。続けてキック入力 UI の改善（U1、仮称、[spec 003](specs/003-input-ui/spec.md)。打点パッド・回転ギズモ・足の後ろからの視点）も完了しました（2026-11-22）。空力の更新（A1、仮称、[spec 004](specs/004-aero-update/spec.md)。空力係数を $(Re, S)$ の表に置き換え）も完了しました（2026-11-25、[A1 検証レポート](docs/reports/a1-validation-report.md)）。次は Phase 2（点接触のばねと脚のモデル）、その後に Phase 3（面接触・足形状）の順に進めます（[ADR-0009](docs/decisions/0009-plan-after-v1.md)、[03 §3・§5](docs/03-roadmap.md)）。
+文献による妥当性確認（V1）、キック入力 UI の改善（U1）、空力の更新（A1）に続き、Phase 2（有限時間の点接触と最小の脚のモデル、[spec 005](specs/005-finite-contact/spec.md)）が完了しました（2026-12-12）。Lab の既定は有限時間の接触 ＋ 脚です（[ADR-0013](docs/decisions/0013-lab-default-contact-model.md)）。操作モードの切り替え（U2、[spec 006](specs/006-tool-modes/spec.md)）も完了しています。次は Phase 3（面接触・足形状）です（[ADR-0009](docs/decisions/0009-plan-after-v1.md)、[03 §3・§5](docs/03-roadmap.md)）。
 
 ## 技術方針（暫定）
 
