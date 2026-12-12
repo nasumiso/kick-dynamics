@@ -92,7 +92,7 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
     id: 'P-33', symbol: 'Δt_c', unit: 's', value: 1e-6, confidence: 'provisional',
     source: '暫定の候補（05 §10.2）。VER-K10 の収束試験で決める（OQ-12）',
   },
-  // 脚のモデル（05 §6.15）だけで使う。Lab では脚のモデルを選べない（P2-D1 まで）。
+  // 脚のモデル（05 §6.15）だけで使う（計算の設定で脚のモデルを選んだとき）。P-35・P-36 は下腿の表示にも使う。
   shankMass: {
     id: 'P-34', symbol: 'm_S', unit: 'kg', value: 3.16, confidence: 'literature',
     source: 'de Leva 1996（research の L-12）Table 4 の男性の質量比 4.33 % × 基準の体重 73.0 kg（05 §10.2）', applicability: '体格の選び方は仮置き',

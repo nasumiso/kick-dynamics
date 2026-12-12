@@ -26,7 +26,9 @@ import { fail, ok, type SimErrorCode, type SimResult } from '../result';
 import { ACCEPTED_RANGES, describeRange, inRange, type AcceptedRange } from './ranges';
 
 // 版の付け方は ADR-0008。結果が変わりうる変更では MINOR を上げる。
-export const MODEL_VERSION = '0.2.0';
+// 0.3.0（P2-D2、2026-12-12）：有限時間の接触（05 §6.14）と脚のモデル（05 §6.15）を加えた。contactModel・legModel を渡すと 0.2.0 と結果が変わる。
+// 省略したとき（瞬間衝突）の結果は 0.2.0 と同じ。
+export const MODEL_VERSION = '0.3.0';
 
 /** 回転減衰のモデルの選択（05 §7.5）。'linear' は P-14、'torque-coefficient' は P-22 の定数を使う。 */
 export type SpinDecaySelection = 'none' | 'linear' | 'torque-coefficient';

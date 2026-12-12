@@ -363,3 +363,56 @@ table.results td.si {
   color: #9aa4ae;
   font-weight: normal;
 }
+
+/* 接触の時間グラフ（P2-D1） */
+.chart-figure {
+  margin: 6px 0 10px;
+}
+
+.chart-figure figcaption {
+  font-size: 12px;
+  color: #c9d1d9;
+  margin-bottom: 2px;
+}
+
+svg.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart-frame {
+  fill: #11161c;
+  stroke: #2c333b;
+}
+
+.chart-zero {
+  stroke: #46505a;
+  stroke-dasharray: 3 3;
+}
+
+.chart-cursor {
+  stroke: #ffffff;
+  stroke-width: 1;
+  opacity: 0.8;
+}
+
+.chart-tick {
+  fill: #9aa4ae;
+  font-size: 9px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11px;
+  color: #9aa4ae;
+}
+
+.chart-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  vertical-align: middle;
+}

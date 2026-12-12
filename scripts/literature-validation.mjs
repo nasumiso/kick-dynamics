@@ -42,7 +42,7 @@ const P = process.env.V1_USE_LAB_DEFAULTS === '1'
   };
 /** P-12・P-13 の値を係数モデルにする（定数か表）。 */
 const coef = (value) => (typeof value === 'number' ? { kind: 'constant', value } : value);
-const { DEFAULT_SIMULATION_SETTINGS: S } = await import(new URL('apps/web/src/simulation/run-kick.ts', root).href);
+const { IMPULSE_SIMULATION_SETTINGS: S } = await import(new URL('apps/web/src/simulation/run-kick.ts', root).href);
 const { INITIAL_KICK_STATE: K0, toKickInput } = await import(new URL('apps/web/src/kick/kick-state.ts', root).href);
 const { simulateKick, simulateFlight, boxInertia, evaluateReynoldsSpinTable, MODEL_VERSION } = await import(coreEntry);
 
