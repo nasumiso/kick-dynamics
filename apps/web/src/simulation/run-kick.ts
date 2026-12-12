@@ -6,18 +6,36 @@ import {
 import { toKickInput, type KickState } from '../kick/kick-state';
 
 /**
- * Lab の既定の計算設定（暫定、T1.5-02）。
+ * 瞬間衝突（Phase 1、05 §6）の計算設定（暫定、T1.5-02）。P2-D2（2026-12-12）までの Lab の既定で、今は比べるための選択肢と、
+ * 検証のスクリプト（V1・Phase 2 のレポートの再現）の基準に使う。
  * - 力項：重力・抗力・マグヌス力は ON。回転減衰は P-14・P-22 が未決定のため OFF（「回転減衰なし」、tasks T1.5-02 の準備）。
  *   個別の ON/OFF の UI は T1.5-05。
  * - 接地：バウンド・転がり・停止（05 §8）。
  * - 最大時間 20 s：横回転が残ると転がりで止まらず max-time で終わる（05 §8.2）ため、待ち時間の上限として置いた値。物理的な根拠はない。
  * - δ_t = 1e-9 s：06 §3 の TOL-C の仮置き。
  */
-export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = {
+export const IMPULSE_SIMULATION_SETTINGS: SimulationSettings = {
   maxTime: 20,
   eventTimeTolerance: 1e-9,
   forces: { gravity: true, drag: true, magnus: true, spinDecay: 'none' },
   ground: 'bounce-and-roll',
+};
+
+/**
+ * 有限時間の接触の最大時間 T_c s（任意、仮置き）。接触 約 7 ms より十分長い値で、scripts/phase2-validation.mjs と同じ。
+ * 物理的な根拠はなく、接触がこの時間内に終わらなければ contact-did-not-end のエラーになる（05 §6.14.5）。
+ */
+export const LAB_CONTACT_MAX_TIME = 0.05;
+
+/**
+ * Lab の既定の計算設定（P2-D2、2026-12-12、人間が決定。ADR-0013）：有限時間の接触（05 §6.14）＋ 脚のモデル・膝は自由（05 §6.15）。
+ * 力項・接地・最大時間・δ_t は瞬間衝突の設定と同じ。Core の API の既定（contactModel を省略すると瞬間衝突）は変えていない。
+ */
+export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = {
+  ...IMPULSE_SIMULATION_SETTINGS,
+  contactModel: 'compliant',
+  contactMaxTime: LAB_CONTACT_MAX_TIME,
+  legModel: 'free-knee',
 };
 
 export type KickOutcome =

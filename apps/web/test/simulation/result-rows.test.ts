@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { contactRows, diagnosticsRows, metricsRows, WARNING_LABELS, type ResultRow } from '../../src/simulation/result-rows';
-import { DEFAULT_SIMULATION_SETTINGS, describeKickError, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, describeKickError, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 
 const byKey = (rows: ResultRow[]) => new Map(rows.map((r) => [r.key, r]));
@@ -41,7 +41,7 @@ describe('metrics rows (AC-09)', () => {
 
 describe('impact diagnostics rows (AC-12)', () => {
   it('shows the impulse, stick/slide, energies, momenta, foot after the impact and warnings', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!outcome.ok) throw new Error(outcome.reason);
     const { impact, warnings } = outcome.result;
     const rows = byKey(diagnosticsRows(impact!, warnings));
@@ -54,7 +54,7 @@ describe('impact diagnostics rows (AC-12)', () => {
   });
 
   it('does not show system momenta for the kinematic (infinite-mass) foot', () => {
-    const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET);
+    const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!outcome.ok) throw new Error(outcome.reason);
     const rows = byKey(diagnosticsRows(outcome.result.impact!, []));
     expect(rows.get('momentum')!.display).toBe('無限質量の足では定義しない');
@@ -63,7 +63,7 @@ describe('impact diagnostics rows (AC-12)', () => {
 
   it('labels ΔT by its meaning for each foot model (05 §6.11)', () => {
     const label = (state: typeof INITIAL_KICK_STATE): string => {
-      const outcome = runKick(state, DEFAULT_PARAMETER_SET);
+      const outcome = runKick(state, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
       if (!outcome.ok) throw new Error(outcome.reason);
       return byKey(diagnosticsRows(outcome.result.impact!, [])).get('energyChange')!.label;
     };
@@ -73,7 +73,7 @@ describe('impact diagnostics rows (AC-12)', () => {
   });
 
   it('lists warnings by their labels', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!outcome.ok) throw new Error(outcome.reason);
     const rows = byKey(diagnosticsRows(outcome.result.impact!, [{ stage: 'impact', code: 'energy-increase' }]));
     expect(rows.get('warnings')).toMatchObject({ display: WARNING_LABELS['energy-increase'], si: 'energy-increase' });
@@ -82,7 +82,7 @@ describe('impact diagnostics rows (AC-12)', () => {
 
 describe('finite-time contact diagnostics rows (P2-D1)', () => {
   const run = (legModel: 'none' | 'free-knee', state = INITIAL_KICK_STATE) => {
-    const outcome = runKick(state, DEFAULT_PARAMETER_SET, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', legModel));
+    const outcome = runKick(state, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', legModel));
     if (!outcome.ok) throw new Error(outcome.reason);
     return outcome.result;
   };
@@ -117,7 +117,7 @@ describe('finite-time contact diagnostics rows (P2-D1)', () => {
 
   it('says why the leg model cannot run with the impulse model or the infinite-mass foot', () => {
     const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET,
-      withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
+      withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.error.code).toBe('invalid-setting');
@@ -128,12 +128,12 @@ describe('finite-time contact diagnostics rows (P2-D1)', () => {
 
 describe('contact model settings (P2-D1)', () => {
   it('keeps the default settings unchanged for the impulse model, and adds T_c and the leg model for the compliant model', () => {
-    expect(withContactModel(DEFAULT_SIMULATION_SETTINGS, 'impulse', 'free-knee')).toEqual(DEFAULT_SIMULATION_SETTINGS);
-    expect(DEFAULT_SIMULATION_SETTINGS.contactModel).toBeUndefined(); // Lab の既定は瞬間衝突（P2-D2 まで）
-    const compliant = withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'none');
-    expect(compliant).toEqual({ ...DEFAULT_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05 });
+    expect(withContactModel(IMPULSE_SIMULATION_SETTINGS, 'impulse', 'free-knee')).toEqual(IMPULSE_SIMULATION_SETTINGS);
+    expect(IMPULSE_SIMULATION_SETTINGS.contactModel).toBeUndefined(); // 瞬間衝突の設定は contactModel を持たない（Core の既定）
+    const compliant = withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'none');
+    expect(compliant).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05 });
     const leg = withContactModel(compliant, 'compliant', 'driven-knee');
     expect(leg.legModel).toBe('driven-knee');
-    expect(withContactModel(leg, 'impulse', 'none')).toEqual(DEFAULT_SIMULATION_SETTINGS);
+    expect(withContactModel(leg, 'impulse', 'none')).toEqual(IMPULSE_SIMULATION_SETTINGS);
   });
 });

@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { approachChart, chartIndices, forceChart, MAX_CHART_POINTS, valueRange } from '../../src/simulation/contact-series';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 
 function history(legModel: 'none' | 'free-knee') {
-  const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', legModel));
+  const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', legModel));
   if (!outcome.ok) throw new Error(outcome.reason);
   return outcome.result.contact!;
 }

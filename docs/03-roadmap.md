@@ -4,9 +4,9 @@
 
 ## 0. 現在地
 
-> 2026-12-06 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
+> 2026-12-12 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 2（点接触のばね・脚のモデル）の締め**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。2a・2b の実装・照合・VAL を終え、Lab で接触モデルを切り替えられるようにした（P2-D1、2026-12-06）。次は既定の接触モデルの判断（P2-D2））。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
+**いま：Phase 2（点接触のばね・脚のモデル）の締め**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)。2a・2b の実装・照合・VAL を終え、Lab で接触モデルを切り替えられるようにし（P2-D1）、Lab の既定を有限時間の接触 ＋ 脚にした（P2-D2、2026-12-12、ADR-0013）。次は文書の更新と完了の確認（P2-D3））。A1 の結果は [A1 検証レポート](reports/a1-validation-report.md)
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
@@ -14,12 +14,12 @@
 | V1　文献による妥当性確認 | 完了 | 2026-11-15 | [spec 002](../specs/002-literature-validation/spec.md)・[tasks](../specs/002-literature-validation/tasks.md) |
 | U1　キック入力 UI の改善 | 完了 | 2026-11-22 | [spec 003](../specs/003-input-ui/spec.md)・[tasks](../specs/003-input-ui/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
-| **Phase 2　点接触のばね・脚のモデル** | **作業中**（Lab まで実装、P2-D1。次は P2-D2） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
+| **Phase 2　点接触のばね・脚のモデル** | **作業中**（P2-D2 まで完了。次は P2-D3） | — | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 未着手 | — | — |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
-成熟度の現在：物理モデル PM-1（空力を更新、`MODEL_VERSION` `0.2.0`）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
+成熟度の現在：物理モデル PM-1（空力を更新、Phase 2 の接触と脚を追加、`MODEL_VERSION` `0.3.0`。Lab の既定は有限時間の接触 ＋ 脚、ADR-0013）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
 
 ## 1. 方針
 

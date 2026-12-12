@@ -7,11 +7,11 @@ import {
   ballSamplesAt, contactBallSamples, contactEndTime, contactFootSamples, contactShankSamples, playbackDuration,
 } from '../../src/playback/kick-samples';
 import { applySampledPose } from '../../src/render/trajectory-view';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 
 function kick(legModel: 'none' | 'free-knee' | null) {
-  const settings = legModel === null ? DEFAULT_SIMULATION_SETTINGS : withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', legModel);
+  const settings = legModel === null ? IMPULSE_SIMULATION_SETTINGS : withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', legModel);
   const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, settings);
   if (!outcome.ok) throw new Error(outcome.reason);
   return outcome.result;

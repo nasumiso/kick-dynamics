@@ -6,7 +6,7 @@ import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { PLAYBACK_SPEEDS, PlaybackClock } from '../../src/playback/playback-clock';
 import { applyTrajectoryPose } from '../../src/render/trajectory-view';
-import { runKick } from '../../src/simulation/run-kick';
+import { runKick, IMPULSE_SIMULATION_SETTINGS } from '../../src/simulation/run-kick';
 
 describe('playback clock', () => {
   it('advances by frame time × speed and stops at the end', () => {
@@ -96,7 +96,7 @@ describe('slow playback of the contact (P2-D1)', () => {
 
 describe('VER-S04 playback speed does not change the computed result', () => {
   it('leaves the trajectory data unchanged and shows the same pose at the same playback time for every speed', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!outcome.ok) throw new Error(outcome.reason);
     const trajectory = outcome.result.trajectory;
     const snapshot = [trajectory.time, trajectory.position, trajectory.orientation, trajectory.linearVelocity, trajectory.angularVelocity]
@@ -125,7 +125,7 @@ describe('VER-S04 playback speed does not change the computed result', () => {
     [trajectory.time, trajectory.position, trajectory.orientation, trajectory.linearVelocity, trajectory.angularVelocity]
       .forEach((a, i) => expect(Float64Array.from(a)).toEqual(snapshot[i]));
     // 同じ入力で計算し直しても、同じ結果になる（再生は計算に影響しない）。
-    const again = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
+    const again = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!again.ok) throw new Error(again.reason);
     expect(Float64Array.from(again.result.trajectory.position)).toEqual(snapshot[1]);
     expect(stateAt(again.result.trajectory, 1)).toEqual(stateAt(trajectory, 1));

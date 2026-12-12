@@ -7,7 +7,7 @@ import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION, resultFileName, toResultJson, typ
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { degToRad } from '../../src/units/units';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 
 const states = [
@@ -21,13 +21,13 @@ const states = [
   },
 ];
 
-const COMPLIANT = withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'none');
+const COMPLIANT = withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'none');
 const cases: Array<[string, (typeof states)[number], SimulationSettings]> = [
-  ...states.map((state, i): [string, (typeof states)[number], SimulationSettings] => [`impulse, case ${i + 1}`, state, DEFAULT_SIMULATION_SETTINGS]),
+  ...states.map((state, i): [string, (typeof states)[number], SimulationSettings] => [`impulse, case ${i + 1}`, state, IMPULSE_SIMULATION_SETTINGS]),
   ['compliant, no leg', states[1]!, COMPLIANT],
   ['compliant, kinematic wall', states[2]!, COMPLIANT],
-  ['compliant, free knee', INITIAL_KICK_STATE, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'free-knee')],
-  ['compliant, driven knee', INITIAL_KICK_STATE, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'driven-knee')],
+  ['compliant, free knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee')],
+  ['compliant, driven knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'driven-knee')],
 ];
 
 describe('result file (AC-14)', () => {
@@ -92,7 +92,7 @@ describe('result file (AC-14)', () => {
   }
 
   it('writes every column of the contact history, including the leg columns (schema version 2)', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(DEFAULT_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
     if (!outcome.ok) throw new Error(outcome.reason);
     const file = JSON.parse(toResultJson(outcome.result, new Date(0))) as ResultFile;
     expect(file.schemaVersion).toBe(2);

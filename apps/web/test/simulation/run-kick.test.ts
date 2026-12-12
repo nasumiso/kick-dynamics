@@ -3,11 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
-import { DEFAULT_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
+import { simulateKick } from '@kick-dynamics/physics-core';
+import { toKickInput } from '../../src/kick/kick-state';
+import { DEFAULT_SIMULATION_SETTINGS, IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 
 describe('running a kick from the UI state', () => {
   it('does not run when the foot moves away from the ball, and gives the reason (AC-05)', () => {
-    const outcome = runKick({ ...INITIAL_KICK_STATE, footAzimuth: Math.PI }, DEFAULT_PARAMETER_SET);
+    const outcome = runKick({ ...INITIAL_KICK_STATE, footAzimuth: Math.PI }, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.error.code).toBe('separating-input');
@@ -15,7 +17,7 @@ describe('running a kick from the UI state', () => {
   });
 
   it('runs the initial input with the default parameters and bounces on the ground (AC-06)', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
     if (!outcome.ok) throw new Error(outcome.reason);
     const { trajectory, impact, metrics } = outcome.result;
     expect(impact!.ballAfter.linearVelocity[0]).toBeGreaterThan(0); // +x へ飛ぶ
@@ -30,9 +32,27 @@ describe('running a kick from the UI state', () => {
   });
 
   it('passes the settings through to Core unchanged', () => {
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    expect(outcome.result.settings).toBe(IMPULSE_SIMULATION_SETTINGS);
+    expect(outcome.result.parameters).toBe(DEFAULT_PARAMETER_SET);
+  });
+});
+
+describe('Lab default contact model (P2-D2, ADR-0013)', () => {
+  it('uses the finite-time contact with the free-knee leg by default, and runs the initial input', () => {
+    expect(DEFAULT_SIMULATION_SETTINGS).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05, legModel: 'free-knee' });
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
-    expect(outcome.result.settings).toBe(DEFAULT_SIMULATION_SETTINGS);
-    expect(outcome.result.parameters).toBe(DEFAULT_PARAMETER_SET);
+    expect(outcome.result.contactModel).toBe('compliant');
+    expect(outcome.result.impact).toBeNull();
+    expect(outcome.result.contact!.leg).not.toBeNull();
+  });
+
+  it('leaves the Core API default unchanged: settings without contactModel give the impulse result', () => {
+    const result = simulateKick(toKickInput(INITIAL_KICK_STATE), DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.contactModel).toBe('impulse');
+    expect(result.value.contact).toBeNull();
   });
 });
