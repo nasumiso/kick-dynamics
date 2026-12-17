@@ -258,6 +258,17 @@
   - R. Cross, "The bounce of a ball", Am. J. Phys. 67(3), 222–227 (1999)（著者のサイトのスキャン）：テニス・野球・ゴルフのボール、スーパーボールなどが対象で、サッカーボールの値はない。
   - Cross の解説ページ（https://www.physics.usyd.edu.au/~cross/BOUNCE.htm 、著者のウェブページ）：斜めの衝突では、浅い角度（約 20° 以下）では滑り、それより大きいと接線方向の弾性変形で「つかむ」とある。水平方向の反発係数は、スーパーボールで約 0.5〜0.6、多くの球で約 0.1〜0.2（本文の記述、サッカーボールを含むかは書かれていない）。
 
+### 2.5 面接触（Phase 3 の先行調査、2026-12-16）
+
+先行調査のメモ：[phase3-contact-feasibility.md](phase3-contact-feasibility.md)（2026-11-28 作成、2026-12-16 に棚卸しして取り込んだ）。
+
+**[L-14] R. Elandt, E. Drumwright, M. Sherman, A. Ruina, "A pressure field model for fast, robust approximation of net contact force and moment between nominally rigid objects", arXiv:1904.11433v2 [cs.CE]（v1 2019-04-25、v2 2019-08-05）.** 区分：本文確認（2026-12-16、arXiv の HTML 版の §III〜VI を、取得の道具を通して読んだ。掲載先は v2 の注記に IROS の最終原稿とあるが、会議録では確認していない）。
+
+- 各物体に仮想の圧力場（表面で 0、内部へ増える。実際の圧力ではない）を置き、2 物体の重なりの中で圧力が等しい面を接触面とする。合力・合モーメントは、その面の上で圧力を積分して求める（§III）。
+- 弾性基礎モデル・重なり体積のモデルを一般化したもので、弾性基礎と違って保存的（エネルギーが定義できる）とする（§IV）。散逸は Hunt–Crossley の形、摩擦は正則化した Coulomb（§V）。
+- 実装は四面体の網目で、四面体の数が速さと精度の主な調整の量（§VI）。§VII〜IX（計算量・限界）は読んでいない。
+- 扱い：Phase 3 の接触のモデルの候補（先行調査メモの「圧力場接触」）。採否は Phase 3 の仕様で決める。
+
 ## 3. 調査テーマ
 
 | ID | テーマ | 目的 | 関係する Phase |
@@ -297,6 +308,7 @@
 | T. Asai, K. Seo, O. Kobayashi, R. Sakashita, "Fundamental aerodynamics of the soccer ball", Sports Engineering 10, 101–110 (2007) | R-04、R-05、VAL-10 | 本文確認（2026-11-22、§2.2 の L-10） |
 | J. E. Goff, M. J. Carré, Procedia Engineering 34 (2012) | R-04、R-05、VAL-10 | 本文確認（§2.2 の L-05） |
 | "Creating drag and lift curves from soccer trajectories"（Goff ら 2017） | R-04、R-05、VAL-04、VAL-10 | 本文確認（§2.2 の L-06） |
+| Ishii ら（Scientific Reports 2014、靴の甲の摩擦とカーブキックの FEM。PubMed 25266788） | R-08、Phase 3 | 未確認。本文は §2.4 の末尾のとおり入手できなかった。先行調査メモ（§2.5）の作成時に「抄録と図説明」を読んだとあるが、2026-12-16 の棚卸しでは PubMed のページが cookie を要求し、抄録を再取得できず確認していない |
 | 筑波大学のグループによる W 杯公式球の風洞試験（Scientific Reports, 2026） | R-04、VAL-10 | 本文は未入手（§2.2 の末尾）。https://link.springer.com/10.1038/s41598-026-56275-1 |
 
 ## 5. 類似事例・参考 UI の候補（未確認）

@@ -33,3 +33,7 @@ npm-debug.log*
 
 # AI tools (local, per-user settings)
 .claude/settings.local.json
+
+# Local outputs (demo videos are shared via Google Drive) and Playwright MCP artifacts
+outputs/
+.playwright-mcp/
