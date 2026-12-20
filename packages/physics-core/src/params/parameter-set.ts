@@ -25,7 +25,7 @@ export type ParameterId =
   | 'P-17' | 'P-18' | 'P-19' | 'P-20' | 'P-21' | 'P-22' | 'P-23' | 'P-24'
   | 'P-25' | 'P-26' | 'P-27' | 'P-28' | 'P-29'
   | 'P-30' | 'P-31' | 'P-32' | 'P-33'
-  | 'P-34' | 'P-35' | 'P-36' | 'P-37' | 'P-38' | 'P-39' | 'P-40' | 'P-41' | 'P-42' | 'P-43' | 'P-44';
+  | 'P-34' | 'P-35' | 'P-36' | 'P-37' | 'P-38' | 'P-39' | 'P-40' | 'P-41' | 'P-42' | 'P-43' | 'P-44' | 'P-45';
 
 export interface ParameterEntry<T> {
   readonly id: ParameterId;
@@ -102,4 +102,5 @@ export interface ParameterSet {
   readonly jointPenaltyStiffness: ParameterEntry<number>; // P-42
   readonly jointPenaltyDamping: ParameterEntry<number>; // P-43
   readonly jointGapThreshold: ParameterEntry<number>; // P-44
+  readonly footSurfaceRadius: ParameterEntry<number>; // P-45（面接触の足の面 'sphere' の R_f、05 §6.16）
 }

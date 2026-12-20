@@ -12,7 +12,7 @@
 //   脚がなければ、2a の計算は変えない（VER-L13）。
 // - 面接触（05 §6.16、Phase 3、ADR-0014）：solveAreaContact。法線の弾性の力を ΔP π a²（重なりの体積 V の勾配）に置き換え、
 //   はみ出し・接触域の大きさを記録する。積分・終わり・摩擦は同じ。solveCompliantContact の計算は変えない（VER-P16）。
-//   足の面は 3a の 'flat' だけを実装している（'sphere' は P3-C2）。
+//   足の面は 'flat'（3a）と 'sphere'（3b、半径 R_f の球面の一部。衝突直前の状態は buildCurvedImpactSetup、05 §6.16.3）。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
 import type { BallParams, FootParams, RigidBodyState } from '../bodies/types';
 import { isSymmetricPositiveDefinite, validateBall, validateFoot, validateFootDimensions } from '../bodies/validate';
@@ -56,6 +56,18 @@ export type FootSurface = 'flat' | 'sphere';
 /** 面接触の係数（05 §6.16）。有限時間の接触と同じ係数に、足の面の形を加える。 */
 export interface AreaContactParameters extends CompliantContactParameters {
   readonly surface: FootSurface;
+  /** R_f m（P-45）。'sphere' のときに要求する。範囲は minimumFootSurfaceRadius（05 §10.3） */
+  readonly footSurfaceRadius?: number;
+}
+
+/**
+ * R_f の下限（05 §10.3）：R_f > R かつ R_f ≥ (h_d² + L_z²)/(2L_z)（h_d は足の面の対角線の半分。球面が面の角で厚さ L_z より下がらない）。
+ * 前者は厳密な不等号なので、受け付けるのは R_f > R かつ R_f ≥ 後者。
+ */
+export function footSurfaceRadiusLowerBounds(ballRadius: number, footDimensions: readonly [number, number, number]): { exclusive: number; inclusive: number } {
+  const [lx, ly, lz] = footDimensions;
+  const halfDiagonalSquared = (lx * lx + ly * ly) / 4;
+  return { exclusive: ballRadius, inclusive: (halfDiagonalSquared + lz * lz) / (2 * lz) };
 }
 
 /** 下腿の物性（05 §6.15.2、P-34〜P-37）。 */
@@ -314,9 +326,11 @@ interface Model {
 }
 
 interface AreaModel {
-  readonly surface: 'flat';
+  readonly surface: FootSurface;
   /** ΔP Pa（P-30） */
   readonly gaugePressure: number;
+  /** R_f m（'flat' では null） */
+  readonly footSurfaceRadius: number | null;
 }
 
 interface LegModel {
@@ -354,13 +368,49 @@ interface LegEvaluation {
   readonly jointSpringEnergy: number;
 }
 
+/** 球面の足の幾何（05 §6.16.2）。桁落ちしない形の a²・x_0 と、重なりの体積に使う d。 */
+interface SphereGeometry {
+  readonly normal: Vec3;
+  readonly approach: number;
+  readonly radiusSquared: number;
+  /** ボールの中心から交わりの円までの距離 x_0 */
+  readonly offset: number;
+  readonly distance: number;
+}
+
+function sphereGeometry(model: Model, rf: number, ball: RigidBodyState, foot: RigidBodyState, q: Quat): SphereGeometry {
+  const r = model.ball.radius;
+  const center = add(foot.position, rotate(q, [0, 0, model.foot.shape.dimensions[2] / 2 - rf]));
+  const toBall = sub(ball.position, center);
+  const distance = length(toBall);
+  const normal = scale(toBall, 1 / distance);
+  const h = r + rf - distance;
+  const radiusSquared = (h * (2 * r - h) * (2 * rf - h) * (2 * r + 2 * rf - h)) / (4 * distance * distance);
+  const offset = ((r - h) * (r + 2 * rf - h) + r * r) / (2 * distance);
+  return { normal, approach: h, radiusSquared, offset, distance };
+}
+
 function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyState): ContactEvaluation {
   const q = normalizeQuat(foot.orientation);
-  const normal = rotate(q, UNIT_Z);
   const faceCenter = add(foot.position, rotate(q, [0, 0, model.foot.shape.dimensions[2] / 2]));
-  const s = dot(sub(ball.position, faceCenter), normal);
-  const approach = model.ball.radius - s;
-  const point = addScaled(ball.position, normal, -s);
+  let normal: Vec3;
+  let approach: number;
+  let point: Vec3;
+  let sphereRadiusSquared: number | null = null;
+  const rf = model.area?.footSurfaceRadius ?? null;
+  if (rf === null) {
+    normal = rotate(q, UNIT_Z);
+    const s = dot(sub(ball.position, faceCenter), normal);
+    approach = model.ball.radius - s;
+    point = addScaled(ball.position, normal, -s);
+  } else {
+    // 'sphere'：法線 e は曲率の中心 → ボールの中心、作用点は交わりの円の中心 p = x_B − x_0 e（05 §6.16.2）
+    const g = sphereGeometry(model, rf, ball, foot, q);
+    normal = g.normal;
+    approach = g.approach;
+    point = addScaled(ball.position, normal, -g.offset);
+    sphereRadiusSquared = g.radiusSquared;
+  }
   const ballArm = sub(point, ball.position);
   const footArm = sub(point, foot.position);
   const u = sub(pointVelocity(ball, ballArm), pointVelocity(foot, footArm));
@@ -373,7 +423,7 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
   if (model.area === null) {
     rawNormalForce = model.stiffness * approach - model.damping * un;
   } else {
-    const radiusSquared = approach * (2 * model.ball.radius - approach);
+    const radiusSquared = sphereRadiusSquared ?? approach * (2 * model.ball.radius - approach);
     contactRadius = Math.sqrt(Math.max(radiusSquared, 0));
     rawNormalForce = model.area.gaugePressure * Math.PI * radiusSquared - model.damping * un;
   }
@@ -391,7 +441,13 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
  */
 function springEnergy(model: Model, approach: number): number {
   if (model.area === null) return 0.5 * model.stiffness * approach * approach;
-  return model.area.gaugePressure * Math.PI * approach * approach * (model.ball.radius - approach / 3);
+  const r = model.ball.radius;
+  const h = approach;
+  const rf = model.area.footSurfaceRadius;
+  if (rf === null) return model.area.gaugePressure * Math.PI * h * h * (r - h / 3);
+  // 'sphere'：V = π h² (12 R R_f − 4(R + R_f) h + h²) / (12 d)、d = R + R_f − h（05 §6.16.2）
+  const d = r + rf - h;
+  return model.area.gaugePressure * Math.PI * h * h * (12 * r * rf - 4 * (r + rf) * h + h * h) / (12 * d);
 }
 
 /**
@@ -853,13 +909,22 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
 }
 
 /**
- * 衝突直前の状態から、面接触を時間積分する（05 §6.16）。'flat'（3a）は buildImpactSetup の状態をそのまま使う。
- * 'sphere'（3b）は未実装（P3-C2）で、invalid-setting を返す。
+ * 衝突直前の状態から、面接触を時間積分する（05 §6.16）。'flat'（3a）は buildImpactSetup、'sphere'（3b）は buildCurvedImpactSetup の状態を使う。
+ * 'sphere' では R_f（P-45）の範囲を確かめ、範囲外なら invalid-parameter。
  * 失敗は solveCompliantContact と同じ。加えて、押し込みが h ≥ R になったら contact-unstable（05 §6.16.2）。
  */
 export function solveAreaContact(setup: ImpactSetup, params: AreaContactParameters, footModel: FootModel): SimResult<ContactResult> {
-  if (params.surface !== 'flat') return fail('invalid-setting', `the foot surface '${params.surface}' is not implemented yet (P3-C2)`);
-  return integrateContact(setup, params, footModel, { surface: 'flat', gaugePressure: params.gaugePressure });
+  if (params.surface === 'flat') {
+    return integrateContact(setup, params, footModel, { surface: 'flat', gaugePressure: params.gaugePressure, footSurfaceRadius: null });
+  }
+  if (params.surface !== 'sphere') return fail('invalid-setting', `unknown foot surface '${String(params.surface)}'`);
+  const rf = params.footSurfaceRadius ?? Number.NaN;
+  const dims = params.foot.shape.dimensions;
+  const bounds = footSurfaceRadiusLowerBounds(params.ball.radius, dims);
+  if (!(Number.isFinite(rf) && rf > bounds.exclusive && rf >= bounds.inclusive)) {
+    return fail('invalid-parameter', `foot surface radius R_f (P-45) is out of range (${rf}; needs R_f > ${bounds.exclusive} and R_f ≥ ${bounds.inclusive}, 05 §10.3)`);
+  }
+  return integrateContact(setup, params, footModel, { surface: 'sphere', gaugePressure: params.gaugePressure, footSurfaceRadius: rf });
 }
 
 function integrateContact(setup: ImpactSetup, params: CompliantContactParameters, footModel: FootModel, area: AreaModel | null): SimResult<ContactResult> {
@@ -1048,7 +1113,7 @@ function finish(
     if (areaStats.maxOverhang > 0) warnings.push('contact-area-exceeds-face');
     areaResult = {
       surface: model.area.surface,
-      footSurfaceRadius: null,
+      footSurfaceRadius: model.area.footSurfaceRadius,
       maxContactRadius: areaStats.maxRadius,
       maxContactRadiusTime: areaStats.maxRadiusTime,
       maxFaceOverhang: areaStats.maxOverhang,

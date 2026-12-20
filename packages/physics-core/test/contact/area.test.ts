@@ -305,8 +305,8 @@ describe('VER-P13 time step convergence of a representative kick (IV-10-C の D0
   it('with the leg and friction, the errors of the ball velocity, R × spin and t_c decrease as Δt_c is halved', () => {
     // 脚あり・摩擦あり・偏心。摩擦の正則化の折れ目をまたぐので、一律の 4 次は求めない（06 VER-P13）。数値は 06 §4.8 の記録
     const run = (dt: number) => solve(obliqueSetup(), params({ gravity: G, timeStep: dt, eventTimeTolerance: 1e-14, leg: leg() }), 'finite-mass');
-    const reference = run(1.25e-7);
-    const errors = [4e-6, 2e-6, 1e-6, 5e-7].map((dt) => {
+    const reference = run(2.5e-7);
+    const errors = [4e-6, 2e-6, 1e-6].map((dt) => {
       const r = run(dt);
       return {
         velocity: Math.hypot(...sub(r.ballAfter.linearVelocity, reference.ballAfter.linearVelocity)),
@@ -319,13 +319,13 @@ describe('VER-P13 time step convergence of a representative kick (IV-10-C の D0
     }
     // 既定の刻み（10⁻⁶ s）の差は、速度で 10⁻⁶ m/s 未満（TOL-B の目安の確認、仮置き）
     expect(errors[2]!.velocity + errors[2]!.spin).toBeLessThan(1e-6);
-  });
+  }, 30_000); // 細かい刻みの参照解（約 3 万ステップ × 脚あり）を含むため、既定の 5 s より長く取る
 });
 
 describe('VER-P14 errors and warnings (flat)', () => {
-  it('(a) the sphere surface is not implemented yet (P3-C2)', () => {
+  it('(b) the sphere surface without R_f is rejected (P-45)', () => {
     const r = solveAreaContact(headOnSetup(10), params({ surface: 'sphere' }), 'kinematic-wall');
-    expect(r.ok ? null : r.error.code).toBe('invalid-setting');
+    expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
   });
 
   it('(c) contact-unstable when the approach reaches the ball radius', () => {

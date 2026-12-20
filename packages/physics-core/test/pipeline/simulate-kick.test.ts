@@ -62,6 +62,7 @@ const parameters: ParameterSet = {
   jointPenaltyStiffness: entry('P-42', 1e8),
   jointPenaltyDamping: entry('P-43', 2e4),
   jointGapThreshold: entry('P-44', 1e-3),
+  footSurfaceRadius: entry('P-45', 0.3),
 };
 
 /** ボールの後ろ下から、前方やや上へ蹴る入力。 */
@@ -540,12 +541,22 @@ describe('simulateKick with the area contact (Phase 3a, 05 §6.16)', () => {
     for (const code of contact.warnings) expect(result.warnings).toContainEqual({ stage: 'contact', code });
   });
 
-  it('VER-P14 (a): the sphere surface needs the area contact, and is not implemented yet (P3-C2)', () => {
+  it('VER-P14 (a)(b): the sphere surface needs the area contact and P-45 in range', () => {
     const compliant = simulateKick(input, parameters, { ...settings, contactModel: 'compliant', contactMaxTime: 0.05, footSurface: 'sphere' });
     expect(compliant.ok ? null : compliant.error.code).toBe('invalid-setting');
-    const sphere = simulateKick(input, parameters, { ...area, footSurface: 'sphere' });
-    expect(sphere.ok ? null : sphere.error.code).toBe('invalid-setting');
     expect(simulateKick(input, parameters, { ...area, footSurface: 'flat' }).ok).toBe(true);
+    const sphere = run(input, parameters, { ...area, footSurface: 'sphere' });
+    expect(sphere.contact!.area).toMatchObject({ surface: 'sphere', footSurfaceRadius: 0.3 });
+    // R_f は sphere のときだけ要求する
+    expect(simulateKick(input, withValue('footSurfaceRadius', null), area).ok).toBe(true);
+    const missing = simulateKick(input, withValue('footSurfaceRadius', null), { ...area, footSurface: 'sphere' });
+    expect(missing.ok ? null : missing.error.code).toBe('invalid-parameter');
+    // 範囲（05 §10.3）：P-06 の足では R_f ≥ 約 0.161 m、R_f > R
+    for (const rf of [0.15, 0.1]) {
+      const out = simulateKick(input, withValue('footSurfaceRadius', rf), { ...area, footSurface: 'sphere' });
+      expect(out.ok ? null : out.error.code).toBe('invalid-parameter');
+    }
+    expect(simulateKick(input, withValue('footSurfaceRadius', 0.17), { ...area, footSurface: 'sphere' }).ok).toBe(true);
   });
 
   it('combines with the leg model and does not require e (P-07)', () => {

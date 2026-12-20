@@ -61,8 +61,16 @@
   - 照合の後なので、`verification/independent/IV-10/` を読んだ。
 
 ## P3-C 3b 丸みを持つ足の面
-### [ ] P3-C1 Codex による独立導出（IV-11）
+### [x] P3-C1 Codex による独立導出（IV-11）
+- 結果（2026-12-20）：Codex（依頼は `gpt-6.1-sol`、推論の強さ `medium`、ローカルの `codex:codex-rescue`）が `verification/independent/IV-11/`（`derivation.md`・`reference.py`・`reference-values.md`）を作った。Claude Code は中身を読んでいない（照合 P3-C3 まで）。受け取った仕様の疑義の要約（7 項目）：球面での負の押し込みの扱い、球面でのはみ出しの警告と面の外の判定の幾何、$R_f$ の範囲の条件が必要より厳しいこと、$h < R$ の理由が球面に当てはまらないこと、曲率の比較で固定する「同じ振り」、鏡映・許容誤差・極限の判定の補足、$c$ を変えない理由の適用範囲。いずれも P3-C2 で 05・06・ADR-0014 に明確化した（下の P3-C2）。
 ### [ ] P3-C2 Core の曲面と VER
+- 経過（2026-12-20）：
+  - Core：`contact/setup.ts` に `buildCurvedImpactSetup`（入力の検証を `buildImpactSetup` と共通にした）。`contact/compliant.ts` の面接触に `sphere` の幾何（桁落ちしない $a^2$・$x_0$、レンズの体積）と $R_f$ の範囲（`footSurfaceRadiusLowerBounds`）。`ParameterSet` に P-45（`footSurfaceRadius`）、`simulateKick` で `footSurface: 'sphere'` を受け付ける。外部依存なし。
+  - Lab：既定のパラメータに P-45（0.3 m、仮置き）と表示名を加えただけ。
+  - テスト：`test/contact/area-sphere.test.ts`（VER-P01・P02・P05〜P12・P14・P18 の 3b、18 件）、パイプラインの P14 (a)(b)。`npm run check` 合格。
+  - 仕様の明確化（IV-11-D の疑義）：05 §6.16.2（球面の負の押し込み、$h < R$ の理由）、§6.16.4（$c$ を変えない理由と、球面で小さい押し込みの $e^{*}$ が Phase 2 と一致しないこと）、§6.16.6（球面のはみ出しの判定は円で近似）、§10.3（$R_f$ の条件は十分条件、仮置き）、06 の VER-P12・P18、ADR-0014 の決定 5。
+  - 記録：06 §4.8 の「VER-P の記録（3b）」。足が回らない場合、打点を ±3 cm ずらすと、平らな面では打ち出しの向きが変わらず、球面（$R_f$ = 0.3 m）では仰角が約 ±5° 変わる。
+  - 照合の前なので `verification/independent/IV-11/` は読んでいない。
 ### [ ] P3-C3 IV-11 の照合と差異の解決
 ### [ ] P3-C4 VAL（Phase 2 と並べて記録）
 - 比較候補：L-19 の種別傾向について Phase 2 の基準計算を先に行い、3a・3b と比較する（[spec §6.3](spec.md#63-val)）。

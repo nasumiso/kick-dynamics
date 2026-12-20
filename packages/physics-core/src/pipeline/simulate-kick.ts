@@ -9,10 +9,10 @@
 // - Core は既定値を持たない。計算に使うパラメータの値が未決定（null）なら、その ID をまとめて invalid-parameter で返す。
 import { boxInertia } from '../bodies/dynamics';
 import type { BallParams, FootParams } from '../bodies/types';
-import { buildImpactSetup } from '../contact/setup';
+import { buildCurvedImpactSetup, buildImpactSetup } from '../contact/setup';
 import { solveImpact } from '../contact/solver';
 import {
-  solveAreaContact, solveCompliantContact, type ContactResult, type ContactWarning, type FootSurface, type LegParameters,
+  footSurfaceRadiusLowerBounds, solveAreaContact, solveCompliantContact, type ContactResult, type ContactWarning, type FootSurface, type LegParameters,
 } from '../contact/compliant';
 import type { ImpactResult, ImpactWarning, KickInput } from '../contact/types';
 import { simulateFlight, type Trajectory } from '../flight/trajectory';
@@ -63,7 +63,7 @@ export interface SimulationSettings {
   readonly contactMaxTime?: number;
   /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant'・'area' と有限質量の足のときだけ */
   readonly legModel?: LegModelSelection;
-  /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere' は 'area' のときだけ（P3-C2 で実装） */
+  /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere' は 'area' のときだけ（R_f は P-45） */
   readonly footSurface?: FootSurface;
 }
 
@@ -129,6 +129,7 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
         p.shankMass, p.shankLength, p.shankCenterOfMassRatio, p.shankGyrationRatios, p.ankleInFoot, p.anklePlantarflexion,
         p.ankleRotationalStiffness, p.ankleRotationalDamping, p.jointPenaltyStiffness, p.jointPenaltyDamping, p.jointGapThreshold,
       ]),
+    ...(settings.footSurface === 'sphere' ? [p.footSurfaceRadius] : []),
     p.friction, p.gravity, p.timeStep, p.wind,
     p.rollReferenceThreshold,
   ];
@@ -335,7 +336,17 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     ? { mass: v(p.footMass), inertiaBody: v(p.footInertiaBody), shape: { kind: 'box', dimensions } }
     : { mass: UNUSED_FOOT_MASS, inertiaBody: boxInertia(UNUSED_FOOT_MASS, dimensions), shape: { kind: 'box', dimensions } };
 
-  const setup = buildImpactSetup(input, { ball, foot, rollReferenceThreshold: v(p.rollReferenceThreshold) });
+  const sphere = settings.footSurface === 'sphere';
+  if (sphere) {
+    // R_f の範囲（05 §10.3）：衝突直前の状態を作る前に確かめる
+    const rf = v(p.footSurfaceRadius);
+    const bounds = footSurfaceRadiusLowerBounds(ball.radius, dimensions);
+    if (!(Number.isFinite(rf) && rf > bounds.exclusive && rf >= bounds.inclusive)) {
+      return fail('invalid-parameter', `foot surface radius R_f (P-45) is out of range (${rf}; needs R_f > ${bounds.exclusive} and R_f ≥ ${bounds.inclusive}, 05 §10.3)`, { id: 'P-45' });
+    }
+  }
+  const geometry = { ball, foot, rollReferenceThreshold: v(p.rollReferenceThreshold) };
+  const setup = sphere ? buildCurvedImpactSetup(input, geometry, v(p.footSurfaceRadius)) : buildImpactSetup(input, geometry);
   if (!setup.ok) return setup;
   const gravity = v(p.gravity);
   const contactModel = contactModelOf(settings);
@@ -362,7 +373,7 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
       ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
     };
     const solved = contactModel === 'area'
-      ? solveAreaContact(setup.value, { ...contactParams, surface }, input.footModel)
+      ? solveAreaContact(setup.value, { ...contactParams, surface, ...(sphere ? { footSurfaceRadius: v(p.footSurfaceRadius) } : {}) }, input.footModel)
       : solveCompliantContact(setup.value, contactParams, input.footModel);
     if (!solved.ok) return solved;
     contact = solved.value;
