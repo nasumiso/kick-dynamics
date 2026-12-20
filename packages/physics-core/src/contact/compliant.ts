@@ -394,7 +394,11 @@ function springEnergy(model: Model, approach: number): number {
   return model.area.gaugePressure * Math.PI * approach * approach * (model.ball.radius - approach / 3);
 }
 
-/** 面接触の適用の範囲（05 §6.16.2）：h ≥ R なら範囲外（contact-unstable）。'compliant' では判定しない。 */
+/**
+ * 面接触の適用の範囲（05 §6.16.2）：h ≥ R なら範囲外（contact-unstable）。'compliant' では判定しない。
+ * 判定する時刻：時刻 0、各ステップの終わりの候補（終わりを含むステップの候補も、二分法の前に）、終わりの時刻。RK の段では判定しない。
+ * h が有限でなければ（発散）、ここで contact-unstable になる。
+ */
 function tooDeep(model: Model, c: ContactEvaluation): boolean {
   return model.area !== null && !(c.approach < model.ball.radius);
 }
@@ -901,6 +905,7 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
   if (!(approachSpeed > 0)) {
     return fail('separating-input', `the contact point is not approaching (u_n = ${initial.relativeNormalSpeed})`);
   }
+  if (tooDeep(model, initial)) return fail('contact-unstable', `the approach is out of range at t = 0 (h = ${initial.approach} m, 05 §6.16.2)`, { time: 0 });
   if (!onFace(model, state.foot, initial)) return fail('contact-off-face', 'the contact point is outside the foot contact face at t = 0', { time: 0 });
 
   const kineticBefore = kineticForBalance(model, state);
@@ -964,6 +969,10 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
         }
       }
       const endTime = time + hi;
+      // 面接触の適用の範囲は、終わりの時刻のサンプルでも確かめる（IV-10-C の H02）
+      if (tooDeep(model, endEval)) {
+        return fail('contact-unstable', `the approach reached the ball radius (h = ${endEval.approach} m ≥ R, 05 §6.16.2)`, { time: endTime });
+      }
       const unstableEnd = checkStable(model, end, endEval, kineticBefore, endTime);
       if (unstableEnd !== null) return unstableEnd;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });

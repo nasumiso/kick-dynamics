@@ -10,8 +10,8 @@ import {
 } from '../../src/contact/compliant';
 import type { FootModel, ImpactSetup } from '../../src/contact/types';
 import type { Mat3 } from '../../src/math/mat3';
-import { conjugate, multiply as quatMultiply, rotate } from '../../src/math/quat';
-import { add, scale, sub, type Vec3 } from '../../src/math/vec3';
+import { conjugate, fromAxisAngle, multiply as quatMultiply, rotate, type Quat } from '../../src/math/quat';
+import { add, cross, dot, scale, sub, type Vec3 } from '../../src/math/vec3';
 import { expectAllClose, expectClose } from '../tolerance';
 import { ball, ballMass, foot, footMass, footPose, makeSetup } from './fixtures';
 
@@ -125,6 +125,46 @@ describe('VER-P02 energy consistency (flat)', () => {
     const b = solve(turned, params(), 'finite-mass');
     expectAllClose(b.ballAfter.linearVelocity, a.ballAfter.linearVelocity, { relative: 0, absolute: 1e-12 });
     expectAllClose(b.ballAfter.angularVelocity, a.ballAfter.angularVelocity, { relative: 0, absolute: 1e-12 });
+  });
+});
+
+/** 弾性のエネルギー U = ΔP V(h)（05 §6.16.1 の 2）。h は足の +z_b 面からの押し込みで、足の姿勢・位置から独立に求める（h ≤ 0 なら 0）。 */
+function elasticEnergy(ballPosition: Vec3, footPosition: Vec3, footOrientation: Quat): number {
+  const n = rotate(footOrientation, [0, 0, 1]);
+  const faceCenter = add(footPosition, rotate(footOrientation, [0, 0, foot.shape.dimensions[2] / 2]));
+  const h = R - dot(sub(ballPosition, faceCenter), n);
+  return h > 0 ? PRESSURE * capVolume(h) : 0;
+}
+
+const vecAt = (column: Float64Array, i: number): Vec3 => [column[3 * i]!, column[3 * i + 1]!, column[3 * i + 2]!];
+const quatAt = (column: Float64Array, i: number): Quat => [column[4 * i]!, column[4 * i + 1]!, column[4 * i + 2]!, column[4 * i + 3]!];
+
+describe('VER-P02 energy gradient (IV-10-C の D01)', () => {
+  it('the elastic force on the ball is −∂U/∂x_B and the torque on the foot is −∂U/∂θ_A (central differences, 3 components)', () => {
+    // c = 0・μ = 0 で、ボールに働く力は弾性の力だけ（F = F_n n）
+    const r = solve(obliqueSetup(), params({ damping: 0, friction: 0 }), 'finite-mass');
+    const { history } = r;
+    const e = 1e-7; // 差分の幅（m、rad）。U の 3 階微分による誤差は相対 10⁻¹⁰ 程度、丸めは 10⁻⁸ 程度
+    for (let i = 200; i < history.time.length - 200; i += 900) {
+      const xB = vecAt(history.ballPosition, i);
+      const xA = vecAt(history.footPosition, i);
+      const qA = quatAt(history.footOrientation, i);
+      const force = scale(vecAt(history.area!.normal, i), history.normalForce[i]!);
+      const scaleForce = Math.hypot(...force);
+      const axes: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      // ボールの位置の勾配
+      const gradient = axes.map((k) => -(elasticEnergy(add(xB, scale(k, e)), xA, qA) - elasticEnergy(sub(xB, scale(k, e)), xA, qA)) / (2 * e));
+      expectAllClose(force, gradient, { relative: 1e-6, absolute: 1e-6 * scaleForce });
+      // 足を重心のまわりに微小に回したときのエネルギーの変化からトルク
+      const turned = (k: Vec3, angle: number): Quat => quatMultiply(fromAxisAngle(k, angle), qA);
+      const torqueFromEnergy = axes.map((k) => -(elasticEnergy(xB, xA, turned(k, e)) - elasticEnergy(xB, xA, turned(k, -e))) / (2 * e));
+      // 実装の作用点 p に −F が働くときの、足の重心まわりのトルク
+      const torque = cross(sub(vecAt(history.contactPoint, i), xA), scale(force, -1));
+      expectAllClose(torque, torqueFromEnergy, { relative: 1e-6, absolute: 1e-6 * scaleForce * 0.1 });
+      // 足に働く力も −∂U/∂x_A
+      const footGradient = axes.map((k) => -(elasticEnergy(xB, add(xA, scale(k, e)), qA) - elasticEnergy(xB, sub(xA, scale(k, e)), qA)) / (2 * e));
+      expectAllClose(scale(force, -1), footGradient, { relative: 1e-6, absolute: 1e-6 * scaleForce });
+    }
   });
 });
 
@@ -261,6 +301,27 @@ describe('VER-P13 time step convergence', () => {
   });
 });
 
+describe('VER-P13 time step convergence of a representative kick (IV-10-C の D02、記録)', () => {
+  it('with the leg and friction, the errors of the ball velocity, R × spin and t_c decrease as Δt_c is halved', () => {
+    // 脚あり・摩擦あり・偏心。摩擦の正則化の折れ目をまたぐので、一律の 4 次は求めない（06 VER-P13）。数値は 06 §4.8 の記録
+    const run = (dt: number) => solve(obliqueSetup(), params({ gravity: G, timeStep: dt, eventTimeTolerance: 1e-14, leg: leg() }), 'finite-mass');
+    const reference = run(1.25e-7);
+    const errors = [4e-6, 2e-6, 1e-6, 5e-7].map((dt) => {
+      const r = run(dt);
+      return {
+        velocity: Math.hypot(...sub(r.ballAfter.linearVelocity, reference.ballAfter.linearVelocity)),
+        spin: R * Math.hypot(...sub(r.ballAfter.angularVelocity, reference.ballAfter.angularVelocity)),
+        duration: Math.abs(r.duration - reference.duration),
+      };
+    });
+    for (let i = 1; i < errors.length; i++) {
+      expect(errors[i]!.velocity + errors[i]!.spin).toBeLessThan(errors[i - 1]!.velocity + errors[i - 1]!.spin);
+    }
+    // 既定の刻み（10⁻⁶ s）の差は、速度で 10⁻⁶ m/s 未満（TOL-B の目安の確認、仮置き）
+    expect(errors[2]!.velocity + errors[2]!.spin).toBeLessThan(1e-6);
+  });
+});
+
 describe('VER-P14 errors and warnings (flat)', () => {
   it('(a) the sphere surface is not implemented yet (P3-C2)', () => {
     const r = solveAreaContact(headOnSetup(10), params({ surface: 'sphere' }), 'kinematic-wall');
@@ -270,6 +331,13 @@ describe('VER-P14 errors and warnings (flat)', () => {
   it('(c) contact-unstable when the approach reaches the ball radius', () => {
     // 内圧を下げて深く押し込む（h ≥ R）
     const r = solveAreaContact(headOnSetup(25), params({ gaugePressure: 1e3, friction: 0 }), 'kinematic-wall');
+    expect(r.ok ? null : r.error.code).toBe('contact-unstable');
+  });
+
+  it("(c') contact-unstable at t = 0 when the setup already has h ≥ R (IV-10-C の H02：判定する時刻)", () => {
+    const setup = headOnSetup(10);
+    const deep: ImpactSetup = { ...setup, ball: { ...setup.ball, position: sub(setup.ball.position, scale(NORMAL, R)) } };
+    const r = solveAreaContact(deep, params(), 'kinematic-wall');
     expect(r.ok ? null : r.error.code).toBe('contact-unstable');
   });
 

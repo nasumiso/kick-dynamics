@@ -41,15 +41,24 @@
 ## P3-B 3a 平らな面の面接触
 ### [x] P3-B1 Codex による独立導出（IV-10）
 - 結果（2026-12-19）：Codex（`gpt-6.1-sol`、推論の強さ `medium`、ローカルの `codex:codex-rescue`）が `verification/independent/IV-10/`（`derivation.md`・`reference.py`・`reference-values.md`）を作った。Claude Code は中身を読んでいない（照合 P3-B3 まで）。仕様の疑義の要約は、依頼したサブエージェントが Codex の結果を取得できず受け取っていない。疑義は照合（IV-10-C）の結果で扱う（2026-12-20、人間が決定）。
-### [ ] P3-B2 Core の面接触（平面）と VER
+### [x] P3-B2 Core の面接触（平面）と VER
 - 経過（2026-12-19）：
   - Core：`contact/compliant.ts` に `solveAreaContact`（`AreaContactParameters`、`AreaContactResult`、`AreaHistory`、警告 `contact-area-exceeds-face`）。積分は `solveCompliantContact` と共通で、`flat` の幾何と法線の力 $\Delta P\,\pi h(2R - h)$、ばねのエネルギー $\Delta P\,V(h)$、$h \ge R$ の `contact-unstable`、はみ出しの集計を加えた。`simulateKick` に `contactModel: 'area'` と `footSurface`（`sphere` は P3-C2 まで `invalid-setting`）。外部依存なし。
   - Lab：型の変更に合わせた最小の変更だけ（警告の表示名、JSON の `contact.history.area`）。面接触の選択・表示は P3-D1。
   - テスト：`test/contact/area.test.ts`（VER-P01〜P04・P06〜P10・P12〜P16 の 3a、25 件）、`test/pipeline/simulate-kick.test.ts` に P14 (a)・P17 と脚との組み合わせ（3 件）。`npm run check` 合格（595 件）。
   - VER-P16：`scripts/phase2-validation.mjs` の出力が変更前と（計算時間を除き）バイト単位で一致。
   - 記録：06 §4.8 の「VER-P の記録（3a）」。Lab の既定の入力で、接触時間 約 +10 %、力の最大 約 −14 %、球速・回転の差は 1 % 程度。計算時間は `compliant` と同じ程度。
-  - 残り：IV-10 の照合（P3-B3）で見つかった差異への対応。照合の前なので `verification/independent/` は読んでいない。
-### [ ] P3-B3 IV-10 の照合と差異の解決
+  - 照合の前なので `verification/independent/` は読んでいない。照合の後の追加は P3-B3。
+### [x] P3-B3 IV-10 の照合と差異の解決
+- 結果（2026-12-20）：
+  - 照合（IV-10-C）：Codex（依頼は `gpt-6.1-sol`、推論の強さ `medium`。照合結果の冒頭には「GPT-6、推論の強さは不明」と記録）が `verification/independent/IV-10/comparison.md` を作った。一致 11 件、不一致 2 件、判断保留 4 件。独立の参照値（27 構成の 1 次元）と実装の数値の不一致はなかった。Codex は読む範囲を一部越えたことを冒頭に申告し、判定の根拠から除いた。
+  - D01（VER-P02 の検証不足）：ボールの位置・足の位置の勾配と、足の回転からのトルクを中心差分で比べるテストを加えた。
+  - D02（VER-P13 の範囲不足）：代表的なキック（偏心・摩擦・脚・重力あり）の刻みの収束を記録するテストを加え、06 §4.8 に誤差と観測の次数を記録した。
+  - H01（負の $h$）：05 §6.16.2 に、力は多項式のまま、$a$ と $V$ は $\max(h, 0)$ で、と明記。減衰の仕事が丸めで負になりうることを §6.16.7 に書いた。
+  - H02（$h \ge R$ を判定する時刻）：05 §6.16.2 に時刻の集合を明記し、実装に時刻 0 と終わりの時刻の判定を加えた（時刻 0 の回帰テストを追加）。導出の疑義 5 の判定の順序を §6.16.6 に書いた。
+  - H03（P04・P08・P09 の前提）：06 の表に $c > 0$、脚なしを明記した。
+  - H04（P16 の独立な再現）：照合の範囲では再現できないことを 06 の記録に書き、Claude Code の比較の記録のままとした。
+  - 照合の後なので、`verification/independent/IV-10/` を読んだ。
 
 ## P3-C 3b 丸みを持つ足の面
 ### [ ] P3-C1 Codex による独立導出（IV-11）
