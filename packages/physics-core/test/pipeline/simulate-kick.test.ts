@@ -523,3 +523,34 @@ describe('simulateKick with the leg model (Phase 2b, 05 §6.15)', () => {
     expect(simulateKick(input, withValue('shankMass', r.shankMass.max * 2), compliant).ok).toBe(true);
   });
 });
+
+describe('simulateKick with the area contact (Phase 3a, 05 §6.16)', () => {
+  const area: SimulationSettings = { ...settings, contactModel: 'area', contactMaxTime: 0.05 };
+
+  it('VER-P17: the trajectory starts at t_c with the ball state at the end of the contact', () => {
+    const result = run(input, parameters, area);
+    expect(result.contactModel).toBe('area');
+    expect(result.impact).toBeNull();
+    const contact = result.contact!;
+    expect(contact.area).toMatchObject({ surface: 'flat', footSurfaceRadius: null });
+    expect(result.trajectory.time[0]).toBe(contact.duration);
+    expect(stateAt(result.trajectory, 0)).toEqual(contact.ballAfter);
+    expect(result.metrics.launchSpeed).toBe(Math.hypot(...contact.ballAfter.linearVelocity));
+    // 面接触の警告は結果の警告にも並ぶ（05 §6.16.6）
+    for (const code of contact.warnings) expect(result.warnings).toContainEqual({ stage: 'contact', code });
+  });
+
+  it('VER-P14 (a): the sphere surface needs the area contact, and is not implemented yet (P3-C2)', () => {
+    const compliant = simulateKick(input, parameters, { ...settings, contactModel: 'compliant', contactMaxTime: 0.05, footSurface: 'sphere' });
+    expect(compliant.ok ? null : compliant.error.code).toBe('invalid-setting');
+    const sphere = simulateKick(input, parameters, { ...area, footSurface: 'sphere' });
+    expect(sphere.ok ? null : sphere.error.code).toBe('invalid-setting');
+    expect(simulateKick(input, parameters, { ...area, footSurface: 'flat' }).ok).toBe(true);
+  });
+
+  it('combines with the leg model and does not require e (P-07)', () => {
+    const result = run(input, withValue('restitution', null), { ...area, legModel: 'free-knee' });
+    expect(result.contact!.leg).not.toBeNull();
+    expect(result.contact!.area).not.toBeNull();
+  });
+});

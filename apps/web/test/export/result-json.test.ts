@@ -78,11 +78,12 @@ describe('result file (AC-14)', () => {
       // 履歴には −0 が出うる（接線力の成分など）。JSON は −0 を 0 として書くため（ADR-0006）、−0 を +0 にして比べる。
       // それ以外はビット単位で一致する。
       const plusZero = (column: Float64Array): Float64Array => column.map((x) => x + 0);
-      const { leg, ...columns } = history;
+      const { leg, area, ...columns } = history;
       for (const [key, column] of Object.entries(columns)) {
         expect(Float64Array.from((jsonHistory as unknown as Record<string, number[]>)[key]!), key).toEqual(plusZero(column));
       }
       expect(jsonHistory.leg === null).toBe(leg === null);
+      expect(jsonHistory.area === null).toBe(area === null);
       if (leg && jsonHistory.leg) {
         for (const [key, column] of Object.entries(leg)) {
           expect(Float64Array.from((jsonHistory.leg as unknown as Record<string, number[]>)[key]!), `leg.${key}`).toEqual(plusZero(column));

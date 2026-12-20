@@ -11,7 +11,9 @@ import { boxInertia } from '../bodies/dynamics';
 import type { BallParams, FootParams } from '../bodies/types';
 import { buildImpactSetup } from '../contact/setup';
 import { solveImpact } from '../contact/solver';
-import { solveCompliantContact, type ContactResult, type ContactWarning, type LegParameters } from '../contact/compliant';
+import {
+  solveAreaContact, solveCompliantContact, type ContactResult, type ContactWarning, type FootSurface, type LegParameters,
+} from '../contact/compliant';
 import type { ImpactResult, ImpactWarning, KickInput } from '../contact/types';
 import { simulateFlight, type Trajectory } from '../flight/trajectory';
 import type { FlightEnvironment, FlightForceSettings, FlightSimulationSettings, GroundContactHandler } from '../flight/types';
@@ -55,19 +57,21 @@ export interface SimulationSettings {
     readonly spinDecay: SpinDecaySelection;
   };
   readonly ground: GroundMode;
-  /** 足–ボールの接触のモデル（省略時は 'impulse'）。'compliant' は有限時間の点接触（05 §6.14） */
+  /** 足–ボールの接触のモデル（省略時は 'impulse'）。'compliant' は有限時間の点接触（05 §6.14）、'area' は面接触（05 §6.16） */
   readonly contactModel?: ContactModel;
-  /** T_c：有限時間の接触の最大時間 s（05 §6.14.5・§10.3）。'compliant' のときに要求する */
+  /** T_c：有限時間の接触の最大時間 s（05 §6.14.5・§10.3）。'compliant'・'area' のときに要求する */
   readonly contactMaxTime?: number;
-  /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant' と有限質量の足のときだけ */
+  /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant'・'area' と有限質量の足のときだけ */
   readonly legModel?: LegModelSelection;
+  /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere' は 'area' のときだけ（P3-C2 で実装） */
+  readonly footSurface?: FootSurface;
 }
 
 /** 脚のモデルの選び方（05 §6.15）。'free-knee' は膝が自由、'driven-knee' は膝の点を一定の速度で動かす（比較用）。 */
 export type LegModelSelection = 'none' | 'free-knee' | 'driven-knee';
 
-/** 足–ボールの接触のモデル。'impulse' は瞬間衝突（05 §6.1〜6.13）、'compliant' は有限時間の点接触（05 §6.14）。 */
-export type ContactModel = 'impulse' | 'compliant';
+/** 足–ボールの接触のモデル。'impulse' は瞬間衝突（05 §6.1〜6.13）、'compliant' は有限時間の点接触（05 §6.14）、'area' は面接触（05 §6.16）。 */
+export type ContactModel = 'impulse' | 'compliant' | 'area';
 
 /** 測定値（05 §9）。 */
 export type KickMetrics = FlightMetrics;
@@ -84,9 +88,9 @@ export interface KickSimulationResult {
   readonly parameters: ParameterSet;
   readonly settings: SimulationSettings;
   readonly contactModel: ContactModel;
-  /** 瞬間衝突の結果（'compliant' では null） */
+  /** 瞬間衝突の結果（'compliant'・'area' では null） */
   readonly impact: ImpactResult | null;
-  /** 有限時間の接触の結果（'impulse' では null） */
+  /** 有限時間の接触・面接触の結果（'impulse' では null） */
   readonly contact: ContactResult | null;
   readonly trajectory: Trajectory;
   readonly metrics: KickMetrics;
@@ -290,9 +294,15 @@ function flightForces(parameters: ParameterSet, settings: SimulationSettings): F
 
 /** キック 1 回分を、衝突から終了条件まで一括で計算する（04 §6）。 */
 export function simulateKick(input: KickInput, parameters: ParameterSet, settings: SimulationSettings): SimResult<KickSimulationResult> {
-  // 脚のモデルは有限時間の接触・有限質量の足とだけ組み合わせる（05 §6.15.1、04 §6）
-  if (legModelOf(settings) !== 'none' && (contactModelOf(settings) !== 'compliant' || input.footModel !== 'finite-mass')) {
-    return fail('invalid-setting', `the leg model '${legModelOf(settings)}' requires contactModel 'compliant' and the finite-mass foot`);
+  // 脚のモデルは有限時間の接触（面接触を含む）・有限質量の足とだけ組み合わせる（05 §6.15.1・§6.16.1、04 §6）
+  if (legModelOf(settings) !== 'none' && (contactModelOf(settings) === 'impulse' || input.footModel !== 'finite-mass')) {
+    return fail('invalid-setting', `the leg model '${legModelOf(settings)}' requires contactModel 'compliant' or 'area' and the finite-mass foot`);
+  }
+  // 足の面の形は面接触だけで選ぶ（04 §6）。'sphere' は 'area' のときだけ
+  const surface = settings.footSurface ?? 'flat';
+  if (surface !== 'flat' && surface !== 'sphere') return fail('invalid-setting', `unknown foot surface '${String(surface)}'`);
+  if (surface === 'sphere' && contactModelOf(settings) !== 'area') {
+    return fail('invalid-setting', `the foot surface 'sphere' requires contactModel 'area'`);
   }
   const missing = requiredEntries(parameters, input, settings).filter((e) => e.value === null).map((e) => e.id);
   if (missing.length > 0) {
@@ -344,17 +354,16 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     impact = solved.value;
   } else {
     // 接触中の重力は、飛翔の重力の ON/OFF に従う（05 §6.14.1 の仮定 4 は ON の場合）。
-    const solved = solveCompliantContact(
-      setup.value,
-      {
-        ball, foot, gaugePressure: v(p.ballGaugePressure), damping: v(p.ballDamping), friction: v(p.friction),
-        regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
-        gravity: settings.forces.gravity ? gravity : 0,
-        maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
-        ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
-      },
-      input.footModel,
-    );
+    const contactParams = {
+      ball, foot, gaugePressure: v(p.ballGaugePressure), damping: v(p.ballDamping), friction: v(p.friction),
+      regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
+      gravity: settings.forces.gravity ? gravity : 0,
+      maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
+      ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
+    };
+    const solved = contactModel === 'area'
+      ? solveAreaContact(setup.value, { ...contactParams, surface }, input.footModel)
+      : solveCompliantContact(setup.value, contactParams, input.footModel);
     if (!solved.ok) return solved;
     contact = solved.value;
   }

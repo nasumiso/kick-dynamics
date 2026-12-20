@@ -39,8 +39,16 @@
 - 結果（2026-12-19）：人間が承認した。05 §6.16・06 §4.8・04 の面接触の節の状態を決定にし、ADR-0014 を Accepted にした。
 
 ## P3-B 3a 平らな面の面接触
-### [ ] P3-B1 Codex による独立導出（IV-10）
+### [x] P3-B1 Codex による独立導出（IV-10）
+- 結果（2026-12-19）：Codex（`gpt-6.1-sol`、推論の強さ `medium`、ローカルの `codex:codex-rescue`）が `verification/independent/IV-10/`（`derivation.md`・`reference.py`・`reference-values.md`）を作った。Claude Code は中身を読んでいない（照合 P3-B3 まで）。仕様の疑義の要約は、依頼したサブエージェントが Codex の結果を取得できず受け取っていない。疑義は照合（IV-10-C）の結果で扱う（2026-12-20、人間が決定）。
 ### [ ] P3-B2 Core の面接触（平面）と VER
+- 経過（2026-12-19）：
+  - Core：`contact/compliant.ts` に `solveAreaContact`（`AreaContactParameters`、`AreaContactResult`、`AreaHistory`、警告 `contact-area-exceeds-face`）。積分は `solveCompliantContact` と共通で、`flat` の幾何と法線の力 $\Delta P\,\pi h(2R - h)$、ばねのエネルギー $\Delta P\,V(h)$、$h \ge R$ の `contact-unstable`、はみ出しの集計を加えた。`simulateKick` に `contactModel: 'area'` と `footSurface`（`sphere` は P3-C2 まで `invalid-setting`）。外部依存なし。
+  - Lab：型の変更に合わせた最小の変更だけ（警告の表示名、JSON の `contact.history.area`）。面接触の選択・表示は P3-D1。
+  - テスト：`test/contact/area.test.ts`（VER-P01〜P04・P06〜P10・P12〜P16 の 3a、25 件）、`test/pipeline/simulate-kick.test.ts` に P14 (a)・P17 と脚との組み合わせ（3 件）。`npm run check` 合格（595 件）。
+  - VER-P16：`scripts/phase2-validation.mjs` の出力が変更前と（計算時間を除き）バイト単位で一致。
+  - 記録：06 §4.8 の「VER-P の記録（3a）」。Lab の既定の入力で、接触時間 約 +10 %、力の最大 約 −14 %、球速・回転の差は 1 % 程度。計算時間は `compliant` と同じ程度。
+  - 残り：IV-10 の照合（P3-B3）で見つかった差異への対応。照合の前なので `verification/independent/` は読んでいない。
 ### [ ] P3-B3 IV-10 の照合と差異の解決
 
 ## P3-C 3b 丸みを持つ足の面

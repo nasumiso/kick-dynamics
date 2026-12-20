@@ -47,10 +47,11 @@ export type { GroundParameters } from './ground/bounce';
 export { advanceRolling, constrainToGround, isStopped, rollingContactVelocity } from './ground/rolling';
 export type { RollingParameters } from './ground/rolling';
 export { buildImpactSetup, footAxes } from './contact/setup';
-export { solveCompliantContact } from './contact/compliant';
+export { solveAreaContact, solveCompliantContact } from './contact/compliant';
 export type {
+  AreaContactParameters, AreaContactResult, AreaHistory,
   CompliantContactParameters, ContactEndReason, ContactEnergyBalance, ContactHistory, ContactResult, ContactWarning,
-  LegContactResult, LegEnergyBalance, LegHistory, LegParameters, ShankParams,
+  FootSurface, LegContactResult, LegEnergyBalance, LegHistory, LegParameters, ShankParams,
 } from './contact/compliant';
 
 export { computeFlightMetrics, spinComponents } from './metrics/flight-metrics';

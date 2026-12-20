@@ -76,6 +76,7 @@ export const WARNING_LABELS: Record<ImpactWarning | ContactWarning, string> = {
   'slip-reversal': '衝突後に滑りの向きが反転した',
   'ankle-gap': '足首の並進の食い違いが閾値を超えた（ペナルティの拘束の誤差、05 §6.15.6）',
   'ankle-large-rotation': '足首の回転のずれが 90° を超えた（05 §6.15.6）',
+  'contact-area-exceeds-face': '接触域が足の面からはみ出した（力は面を切らずに計算している、05 §6.16.6）',
 };
 
 /**
