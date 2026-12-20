@@ -448,7 +448,7 @@ $m_{\text{eff},n}$ は本モデルの中で、接触点・法線・足の慣性�
 
 - `flat`：§6.2 のまま（`buildImpactSetup`）。
 - `sphere`：§6.2 の入力のうち、接触方向 $\mathbf d$ と $\phi$ は**足の姿勢** $q_A$ を決める（$q_A\hat{\mathbf z}_bq_A^{-1} = -\mathbf d$、つまり足の面の中心の向き）。接触位置 $(s_x, s_y)$ は、球面の上の当たる場所を、面への射影の座標で決める：
-  - 当たる点 $\mathbf P^{\text{body}} = (s_x,\ s_y,\ L_z/2 - \sigma)$、$\sigma = R_f - \sqrt{R_f^2 - s_x^2 - s_y^2}$。その点の法線 $\mathbf e^{\text{body}} = (\mathbf P^{\text{body}} - \mathbf C_f^{\text{body}})/R_f$。
+  - 当たる点 $\mathbf P^{\text{body}} = (s_x,\ s_y,\ L_z/2 - \sigma)$、$\sigma = R_f - \sqrt{R_f^2 - s_x^2 - s_y^2} = (s_x^2 + s_y^2)/(R_f + \sqrt{R_f^2 - s_x^2 - s_y^2})$（計算は後者の形。大きい $R_f$ で桁落ちしない、IV-11-C の H03）。その点の法線 $\mathbf e^{\text{body}} = (\mathbf P^{\text{body}} - \mathbf C_f^{\text{body}})/R_f$。
   - ボールはその点で球面に接するように置く：$\mathbf x_A = \mathbf x_B - q_A(\mathbf P^{\text{body}} + R\,\mathbf e^{\text{body}})q_A^{-1}$（$\mathbf x_B$ は §6.2 と同じ）。時刻 0 で $h = 0$。
   - $\mathbf r_A = q_A\mathbf P^{\text{body}}q_A^{-1}$ とし、足の重心の速度は §6.2 と同じく $\mathbf v_A = \mathbf v_A^{p} - \boldsymbol\omega_A\times\mathbf r_A$。
   - 接触の成立条件は $\mathbf e$（時刻 0 の法線、$-\mathbf d$ と角 約 $\lvert\mathbf s\rvert/R_f$ だけ違う）で判定する：$u_n^- = (\mathbf v_B - \mathbf v_A^{p})\cdot\mathbf e < 0$。満たさなければ §6.2 と同じエラー。
@@ -800,7 +800,7 @@ $C_D$（§7.3）と $C_L$（§7.4）は、定数・$S$ の折れ線・関数に�
 | $\varepsilon_J$（P-44） | 正の有限値 | 同上 |
 | 接触の最大時間 $T_c$ | $0 < T_c \le 1$ s | `invalid-setting`（同上） |
 | 接触のステップ数 $T_c/\Delta t_c$ | $\le 10^7$ | 同上（同上）。段階の API（`solveCompliantContact`）でも確かめる（2026-12-05、PR #34 のレビュー） |
-| 足の面の曲率半径 $R_f$（P-45） | $R_f > R$ かつ $R_f \ge (h_d^2 + L_z^2)/(2L_z)$（$h_d = \tfrac12\sqrt{L_x^2 + L_y^2}$、球面が足の面の角で厚さ $L_z$ より下がらない十分条件。P-06 で約 0.161 m。寸法によっては幾何上必要な条件より厳しい（IV-11-D の疑義）。**仮置き**） | `invalid-parameter`（面接触の `sphere` のときだけ。2026-12-19 決定） |
+| 足の面の曲率半径 $R_f$（P-45） | $R_f > R$ かつ $R_f \ge (h_d^2 + L_z^2)/(2L_z)$（$h_d = \tfrac12\sqrt{L_x^2 + L_y^2}$、球面が足の面の角で厚さ $L_z$ より下がらない十分条件。P-06 で約 0.161 m。寸法によっては幾何上必要な条件より厳しい（IV-11-D の疑義）。上限は設けないが、押し込み $h = R + R_f - d$ は $R_f$ が大きいと桁落ちし、確かめたのは $R_f \le 10^4$ m まで（VER-P05。IV-11-C の H03）。平らな面を使うなら `flat` を選ぶ。**仮置き**） | `invalid-parameter`（面接触の `sphere` のときだけ。2026-12-19 決定） |
 | 最大シミュレーション時間 | $0 <$ maxTime $\le 120$ s | `invalid-setting` |
 | ステップ数 maxTime / $\Delta t$ | $\le 10^6$ | 同上 |
 

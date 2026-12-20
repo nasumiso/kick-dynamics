@@ -4,13 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { angularMomentum, kineticEnergy } from '../../src/bodies/dynamics';
 import type { RigidBodyState } from '../../src/bodies/types';
-import { solveAreaContact, type AreaContactParameters, type ContactResult } from '../../src/contact/compliant';
+import { solveAreaContact, type AreaContactParameters, type ContactResult, type LegParameters } from '../../src/contact/compliant';
 import { buildCurvedImpactSetup, buildImpactSetup } from '../../src/contact/setup';
 import type { FootModel, ImpactSetup, KickInput } from '../../src/contact/types';
 import { conjugate, fromAxisAngle, multiply as quatMultiply, rotate, type Quat } from '../../src/math/quat';
 import { add, cross, dot, length, scale, sub, type Vec3 } from '../../src/math/vec3';
 import { expectAllClose, expectClose } from '../tolerance';
-import { ball, ballMass, foot, footMass } from './fixtures';
+import { ball, ballMass, foot, footMass, footPose, makeSetup } from './fixtures';
+import type { Mat3 } from '../../src/math/mat3';
 
 const PRESSURE = 88260;
 const DAMPING = 25.5;
@@ -305,4 +306,153 @@ describe('VER-P18 effect of the curvature (record)', () => {
     // 刻みを半分にした差は、曲率の効果よりずっと小さい
     expect(Math.abs(elevation('sphere', 0.03, 5e-7) - elevation('sphere', 0.03))).toBeLessThan(1e-4 * sphereSpread);
   });
+});
+
+// ---- 照合（IV-11-C）の後に加えた検証（P3-C3、2026-12-20） ----
+
+const NORMAL: Vec3 = [1, 0, 0];
+const headOn = footPose(NORMAL, 0, 0);
+/** 正面・面の中心（s = (0, 0)）。球面でも平らな面と同じ衝突直前の状態（VER-P11）。 */
+const headOnSetup = (speed: number): ImpactSetup =>
+  makeSetup({ normal: NORMAL, footArm: headOn.arm, footOrientation: headOn.orientation, footPointVelocity: [speed, 0, 0] });
+
+/** 1 次元の参照解（05 §6.16.8、c = 0）：レンズの体積から h_max と t_c = 2∫dh/√(v0² − 2ΔP V(h)/m)（h = h_max(1 − s²)、合成シンプソン則）。 */
+function oneDimensionalReference(rf: number, m: number, v0: number): { maxApproach: number; duration: number } {
+  const volume = (h: number) => lensVolume(rf, R + rf - h);
+  const target = 0.5 * m * v0 * v0 / PRESSURE;
+  let lo = 0;
+  let hi = R;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (volume(mid) < target) lo = mid; else hi = mid;
+  }
+  const hMax = (lo + hi) / 2;
+  // V'(h_max) = π a²、a² は定義の形 R² − x_0²（x_0 = (d² + R² − R_f²)/(2d)）
+  const dMax = R + rf - hMax;
+  const x0 = (dMax * dMax + R * R - rf * rf) / (2 * dMax);
+  const slope = Math.PI * (R * R - x0 * x0);
+  const integrand = (t: number): number => {
+    // t → 0 の極限：v0² − 2ΔP V/m ≈ (2ΔP/m) V'(h_max) h_max t²
+    if (t === 0) return 2 * hMax / Math.sqrt((2 * PRESSURE / m) * slope * hMax);
+    const h = hMax * (1 - t * t);
+    return 2 * hMax * t / Math.sqrt(v0 * v0 - 2 * PRESSURE * volume(h) / m);
+  };
+  const n = 20000;
+  let sum = integrand(0) + integrand(1);
+  for (let i = 1; i < n; i++) sum += (i % 2 === 1 ? 4 : 2) * integrand(i / n);
+  return { maxApproach: hMax, duration: 2 * sum / (3 * n) };
+}
+
+describe('VER-P03 one-dimensional reference (sphere, IV-11-C の D01)', () => {
+  const reduced = (ball.mass * foot.mass) / (ball.mass + foot.mass);
+  for (const rf of [0.2, 0.3, 1.0]) {
+    for (const [model, m] of [['kinematic-wall', ball.mass], ['finite-mass', reduced]] as const) {
+      it(`R_f = ${rf} m, ${model}：t_c, h_max and e* = 1 match the quadrature of the lens volume`, () => {
+        for (const v0 of [1, 10]) {
+          const ref = oneDimensionalReference(rf, m, v0);
+          const r = solve(headOnSetup(v0), params({ damping: 0, friction: 0, footSurfaceRadius: rf }), model);
+          expect(r.endReason).toBe('separation');
+          expectClose(r.effectiveRestitution, 1, { relative: 0, absolute: 1e-8 });
+          expectClose(r.maxApproach, ref.maxApproach, { relative: 1e-6, absolute: 0 });
+          expectClose(r.duration, ref.duration, { relative: 1e-6, absolute: 2 * EVENT_TOLERANCE });
+        }
+      });
+    }
+  }
+
+  it('matches the IV-11 reference values (verification/independent/IV-11/reference-values.md, R_f = 0.3 m, v0 = 10 m/s)', () => {
+    const wall = solve(headOnSetup(10), params({ damping: 0, friction: 0 }), 'kinematic-wall');
+    expectClose(wall.maxApproach, 0.0319488393366, { relative: 1e-6, absolute: 0 });
+    expectClose(wall.duration, 0.0101225091177, { relative: 1e-6, absolute: 0 });
+    const free = solve(headOnSetup(10), params({ damping: 0, friction: 0 }), 'finite-mass');
+    expectClose(free.maxApproach, 0.0272910649942, { relative: 1e-6, absolute: 0 });
+    expectClose(free.duration, 0.00863480192161, { relative: 1e-6, absolute: 0 });
+  });
+});
+
+describe('VER-P14 (c)(d)(e) errors and warnings (sphere, IV-11-C の D02)', () => {
+  it('(c) contact-unstable when the approach reaches the ball radius', () => {
+    const r = solveAreaContact(headOnSetup(25), params({ gaugePressure: 1e3, friction: 0 }), 'kinematic-wall');
+    expect(r.ok ? null : r.error.code).toBe('contact-unstable');
+  });
+
+  it('(d) contact-off-face when the contact point leaves the face (near the toe edge, sliding along x_b)', () => {
+    const lx = foot.shape.dimensions[0];
+    const codes = [6, -6].map((vt) => {
+      const input = kick([lx / 2 - 1e-3, 0], { contactDirection: [-1, 0, 0], footRollAboutNormal: 0, footAngularVelocity: [0, 0, 0] });
+      const setup = curvedSetup(input);
+      // 足の x_b の向きに接線の速度を加える
+      const xb = rotate(setup.foot.orientation, [1, 0, 0]);
+      const moved: ImpactSetup = { ...setup, foot: { ...setup.foot, linearVelocity: add([10, 0, 0], scale(xb, vt)) } };
+      const r = solveAreaContact(moved, params({ friction: 0 }), 'kinematic-wall');
+      return r.ok ? 'ok' : r.error.code;
+    });
+    expect(codes).toContain('contact-off-face');
+  });
+
+  it('(e) contact-area-exceeds-face and the overhang equal the maximum computed from the history', () => {
+    const r = solve(curvedSetup(kick([0.04, 0.02])), params({ gravity: G }));
+    const [lx, ly] = foot.shape.dimensions;
+    const { history } = r;
+    let overhang = 0;
+    for (let i = 0; i < history.time.length; i++) {
+      const local = rotate(conjugate(quatAt(history.footOrientation, i)), sub(vecAt(history.contactPoint, i), vecAt(history.footPosition, i)));
+      const a = history.area!.contactRadius[i]!;
+      overhang = Math.max(overhang, Math.abs(local[0]) + a - lx / 2, Math.abs(local[1]) + a - ly / 2);
+    }
+    expect(r.warnings).toContain('contact-area-exceeds-face');
+    expectClose(r.area!.maxFaceOverhang, overhang, { relative: 1e-12, absolute: 1e-15 });
+    // 浅い接触では警告なし・はみ出し 0
+    const shallow = solve(headOnSetup(0.5), params(), 'kinematic-wall');
+    expect(shallow.warnings).not.toContain('contact-area-exceeds-face');
+    expect(shallow.area!.maxFaceOverhang).toBe(0);
+  });
+});
+
+const SHANK_MASS = 3.16;
+const SHANK_LENGTH = 0.434;
+const shankInertia = (rx: number, ry: number, rz: number): Mat3 => {
+  const k = SHANK_MASS * SHANK_LENGTH * SHANK_LENGTH;
+  return [k * rx * rx, 0, 0, 0, k * ry * ry, 0, 0, 0, k * rz * rz];
+};
+function leg(overrides: Partial<LegParameters> = {}): LegParameters {
+  return {
+    shank: { mass: SHANK_MASS, length: SHANK_LENGTH, centerOfMassFromKnee: 0.4459, inertiaBody: shankInertia(0.249, 0.255, 0.103) },
+    ankleInFoot: [-0.08, 0, 0.04], plantarflexion: Math.PI / 3,
+    rotationalStiffness: 200, rotationalDamping: 0, jointStiffness: 1e8, jointDamping: 2e4, gapThreshold: 1e-3, knee: 'free',
+    ...overrides,
+  };
+}
+
+describe('VER-P10・P13・P15 with the leg model (sphere, IV-11-C の D03)', () => {
+  const setup = () => curvedSetup(kick([0.05, 0.03]));
+
+  it('P15：with the ankle springs and dampers at zero, the result matches the sphere contact without the leg', () => {
+    const a = solve(setup(), params({ gravity: G }));
+    const b = solve(setup(), params({ gravity: G, leg: leg({ rotationalStiffness: 0, rotationalDamping: 0, jointStiffness: 0, jointDamping: 0 }) }));
+    expect(b.duration).toBe(a.duration);
+    expectAllClose(b.ballAfter.linearVelocity, a.ballAfter.linearVelocity, { relative: 1e-12, absolute: 1e-12 });
+    expectAllClose(b.footAfter.angularVelocity, a.footAfter.angularVelocity, { relative: 1e-12, absolute: 1e-12 });
+  });
+
+  it('P10：the energy balance closes with the leg', () => {
+    const r = solve(setup(), params({ gravity: G, leg: leg({ rotationalDamping: 0.5 }) }));
+    const e = r.energy!;
+    const l = r.leg!.energy;
+    const predicted = e.kineticBefore - e.dampingWork - e.frictionWork - e.residualSpringEnergy - l.ankleSpringEnergy - l.jointSpringEnergy
+      - l.ankleDampingWork - l.jointDampingWork + e.gravityWork + l.kneeDriveWork;
+    expectClose(e.kineticAfter, predicted, { relative: 1e-8, absolute: 0 });
+  });
+
+  it('P13：the errors decrease as Δt_c is halved (with friction and the leg; the order is recorded in 06)', () => {
+    const run = (dt: number) => solve(setup(), params({ gravity: G, timeStep: dt, eventTimeTolerance: 1e-14, leg: leg() }));
+    const reference = run(2.5e-7);
+    const errors = [4e-6, 2e-6, 1e-6].map((dt) => {
+      const r = run(dt);
+      return Math.hypot(...sub(r.ballAfter.linearVelocity, reference.ballAfter.linearVelocity))
+        + R * Math.hypot(...sub(r.ballAfter.angularVelocity, reference.ballAfter.angularVelocity));
+    });
+    for (let i = 1; i < errors.length; i++) expect(errors[i]!).toBeLessThan(errors[i - 1]!);
+    expect(errors[2]!).toBeLessThan(1e-6);
+  }, 30_000);
 });

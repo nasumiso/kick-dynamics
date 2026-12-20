@@ -72,8 +72,10 @@ export function buildCurvedImpactSetup(input: KickInput, params: ImpactGeometryP
     return fail('invalid-parameter', `foot surface radius R_f (P-45) must be finite and larger than the contact location (${rf})`);
   }
   const toWorld = (v: Vec3): Vec3 => add(add(scale(axes.x, v[0]), scale(axes.y, v[1])), scale(axes.z, v[2]));
-  // 当たる点 P = (s_x, s_y, L_z/2 − σ)、σ = R_f − √(R_f² − s²)。法線 e = (P − C_f)/R_f、C_f = (0, 0, L_z/2 − R_f)
-  const footArm = toWorld([sx, sy, lz / 2 - (rf - radial)]);
+  // 当たる点 P = (s_x, s_y, L_z/2 − σ)、σ = R_f − √(R_f² − s²) = s²/(R_f + √(R_f² − s²))（大きい R_f で桁落ちしない形、IV-11-C の H03）。
+  // 法線 e = (P − C_f)/R_f、C_f = (0, 0, L_z/2 − R_f)
+  const sagitta = (sx * sx + sy * sy) / (rf + radial);
+  const footArm = toWorld([sx, sy, lz / 2 - sagitta]);
   const e = toWorld([sx / rf, sy / rf, radial / rf]);
   const ballCenter: Vec3 = [0, params.ball.radius, 0];
   const contactPoint = addScaled(ballCenter, e, -params.ball.radius);
