@@ -35,6 +35,7 @@ import { PreviousKickTracker } from './playback/previous-kick';
 import { type ContactPlaybackSpeed, PLAYBACK_SPEEDS, PlaybackClock } from './playback/playback-clock';
 import { ballSamplesAt, contactEndTime, contactFootSamples, contactShankSamples, playbackDuration } from './playback/kick-samples';
 import { createContactChartPanel } from './ui/contact-chart-panel';
+import { withAnkleStiffness } from './params/ankle-stiffness';
 import { DEFAULT_PARAMETER_SET } from './params/default-parameter-set';
 import { DEFAULT_SIMULATION_SETTINGS, runKick } from './simulation/run-kick';
 import { createSettingsPanel } from './ui/settings-panel';
@@ -151,6 +152,9 @@ const kickPanel = createKickPanel(toFormValues(kick), (values) => {
   kick = { ...next, footAzimuth: kick.footAzimuth, footElevation: kick.footElevation };
   setDirection(requested);
 });
+/** 脚のモデル（足首）を計算に使う設定か。 */
+const hasLeg = (s: SimulationSettings): boolean => (s.legModel ?? 'none') !== 'none';
+kickPanel.setAnkleAvailable(hasLeg(settings));
 panel.append(kickPanel.root);
 /** 表示の設定（表示専用）。変更はすぐに反映する。 */
 let display: DisplaySettings = DEFAULT_DISPLAY_SETTINGS;
@@ -164,6 +168,7 @@ function viewBehindFoot(): void {
 panel.append(createDisplayPanel(display, (next) => { display = next; render(); }, viewBehindFoot));
 panel.append(createSettingsPanel(settings, DEFAULT_PARAMETER_SET, (next) => {
   settings = next;
+  kickPanel.setAnkleAvailable(hasLeg(settings));
   render(); // 足の面の形で、足の置き方と入力の妥当性が変わる（05 §6.16.3）
 }));
 panel.append(createParameterPanel(DEFAULT_PARAMETER_SET));
@@ -295,7 +300,7 @@ function resetBall(): void {
 const playback = createPlaybackPanel(
   () => {
     // 入力はボールが原点で静止した状態を前提にするため、再生後のキックも初期位置から計算する（入力の状態は変えない）。
-    const outcome = runKick(kick, DEFAULT_PARAMETER_SET, settings);
+    const outcome = runKick(kick, withAnkleStiffness(DEFAULT_PARAMETER_SET, kick.ankleStiffness), settings);
     if (!outcome.ok) {
       playback.showMessage(outcome.reason, false);
       resultPanel.show(null);

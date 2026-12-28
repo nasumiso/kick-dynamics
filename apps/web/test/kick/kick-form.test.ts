@@ -11,7 +11,7 @@ function expectClose(actual: number, expected: number): void {
 
 const form: KickFormValues = {
   footSpeedKmh: 72, footAzimuthDeg: 30, footElevationDeg: 15, footRollDeg: -45,
-  contactXmm: 40, contactYmm: -12, footSpinRpm: [0, 60, -30], footModel: 'kinematic-wall',
+  contactXmm: 40, contactYmm: -12, footSpinRpm: [0, 60, -30], footModel: 'kinematic-wall', ankleStiffness: 350,
 };
 
 describe('kick input conversion to SI (AC-04)', () => {
@@ -34,7 +34,7 @@ describe('kick input conversion to SI (AC-04)', () => {
 
   it('round-trips the form values', () => {
     const back = toFormValues(state);
-    for (const key of ['footSpeedKmh', 'footAzimuthDeg', 'footElevationDeg', 'footRollDeg', 'contactXmm', 'contactYmm'] as const) {
+    for (const key of ['footSpeedKmh', 'footAzimuthDeg', 'footElevationDeg', 'footRollDeg', 'contactXmm', 'contactYmm', 'ankleStiffness'] as const) {
       expectClose(back[key], form[key]);
     }
     back.footSpinRpm.forEach((w, i) => expectClose(w, form.footSpinRpm[i]!));

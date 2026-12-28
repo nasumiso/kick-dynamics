@@ -14,6 +14,8 @@ export interface KickFormValues {
   /** ω_A の各成分 rpm（ワールド座標） */
   readonly footSpinRpm: readonly [number, number, number];
   readonly footModel: FootModel;
+  /** 足首の固さ k_θ N·m/rad */
+  readonly ankleStiffness: number;
 }
 
 export function toFormValues(state: KickState): KickFormValues {
@@ -28,6 +30,7 @@ export function toFormValues(state: KickState): KickFormValues {
       radPerSecToRpm(state.footAngularVelocity[0]), radPerSecToRpm(state.footAngularVelocity[1]), radPerSecToRpm(state.footAngularVelocity[2]),
     ],
     footModel: state.footModel,
+    ankleStiffness: state.ankleStiffness,
   };
 }
 
@@ -44,5 +47,6 @@ export function applyFormValues(state: KickState, values: KickFormValues): KickS
       rpmToRadPerSec(values.footSpinRpm[0]), rpmToRadPerSec(values.footSpinRpm[1]), rpmToRadPerSec(values.footSpinRpm[2]),
     ],
     footModel: values.footModel,
+    ankleStiffness: values.ankleStiffness,
   };
 }

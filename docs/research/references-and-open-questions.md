@@ -332,6 +332,38 @@
 3. **(b)「接触域の圧力 = 内圧で一様」の根拠**：L-11 と L-15（別の著者）が同じ仮定で、接触時間（L-11）が合うことが間接の根拠。圧力分布の実測はない。L-13 の係数の食い違い（膜の張力を入れると半分）は残る。足の丸い面（球と球）に (b) を使った文献は見つからなかった。→ (b) は「モデルの仮定」として採用し、確からしさは Phase 2 の $k$ と同じ扱い。
 4. **部位ごとの当て方（D-08）**：定性的な記述（L-16・L-18）と L-19 の打点・姿勢・速度の集計値はあるが、部位ごとの形と当て方をそろえた数値はない。→ spec 007 §7 の 3 により、**3c は保留**（2026-12-19、人間が確認）。
 
+### 2.7 足首の固さ（2026-12-28）
+
+L-20〜L-23・L-28 は、取得の道具の要約を通して読んだ（本文の数値の原典との目視の照合はしていない）。
+
+**[L-20] W. H. Clark, J. R. Franz, "Activation-dependent changes in soleus length-tension behavior augment ankle joint quasi-stiffness", Journal of Applied Biomechanics 35(3), 182–189 (2019).** https://pmc.ncbi.nlm.nih.gov/articles/PMC6541500
+
+- 10 名。足首のモーメント–角度の傾き（準剛性）の平均：受け身 約 24、ヒラメ筋の活動 25 % で 約 154、75 % で 約 213 N·m/rad。底屈 20° から背屈 15° まで、30°/s で動かした測定で、キックの衝撃（数 ms）とは速さも足首の角度の範囲も違う。
+
+**[L-21] H. Lee, H. I. Krebs, N. Hogan, "Multivariable Dynamic Ankle Mechanical Impedance With Active Muscles", IEEE Trans. Neural Systems and Rehabilitation Engineering 22(5), 971–981 (2014).** https://pmc.ncbi.nlm.nih.gov/articles/PMC4699290
+
+- 筋の活動 10〜30 % で、底屈・背屈の剛性 41.5〜118.5 N·m/rad（減衰 0.66〜1.29 N·m·s/rad）、内反・外反の剛性 12.1〜36.4 N·m/rad（減衰 0.19〜0.52）。どの条件でも内反・外反のほうが柔らかい（約 1/3）。
+
+**[L-22] "Neuromotor Regulation of Ankle Stiffness is Comparable to Regulation of Joint Position and Torque at Moderate Levels", Scientific Reports (2020), doi:10.1038/s41598-020-67135-x.** https://www.nature.com/articles/s41598-020-67135-x （著者は未確認。題名は検索結果による）
+
+- 本文の記述（**孫引き**。Rouse らほかを引用、原典は未確認）：歩行中の足首の剛性は、体重 70 kg の人で最大 約 420 N·m/rad。
+
+**[L-23] J. Peacock, K. Ball, "Maintaining a firm ankle: an effective coaching cue for improving football kicking?", ISBS 2018.** https://commons.nmu.edu/isbs/vol36/iss1/98
+
+- 10 名、各 30 本、オーストラリアンフットボールのドロップパント（最大下）、4000 Hz。10 名中 8 名で、接触中の足首の底屈の変化が小さい（±3° 未満）ときに球速 / 足速が最大。当たった点が足首に近いほど底屈が小さい（$r^2$ = 0.64〜0.93）。足首の剛性の値はない。個人差が大きい。
+
+**[L-28] J. Sasadai, Y. Urabe, N. Maeda ら, "The effect of ankle taping to restrict plantar flexion on ball and foot velocity during an instep kick in soccer"（広島大学のリポジトリ）.** https://ir.lib.hiroshima-u.ac.jp/44278/files/25555 （掲載誌・年は未確認）
+
+- 男子大学サッカー選手 11 名、全力のインステップキック、200 Hz × 3 台。テープで底屈を 0°・15°・30° に制限した条件と、テープなし。
+- テープなし：受け身の底屈の可動域 55.3 ± 3.2°、当たる瞬間の底屈 41.6 ± 10.8°、球速 23.1 ± 1.3 m/s、足速 15.0 m/s。
+- 球速は、テープで制限しても上がらなかった（30° で −2.6 %（有意差なし）、15° で −6.1 %、0° で −11.7 %）。足速に有意差はない。テープは当たる瞬間の角度も変える（33.3°・27.6°・19.5°）ので、固さだけの効果は分からない。
+
+**止まりの硬さ**：底屈の端のモーメントと角度の測定値は見つからなかった（2026-12-28。本文を読めなかった文献がある）。
+
+**抄録（文献データベースの要約）だけ**：Peacock & Ball, "The influence of joint rigidity on impact efficiency and ball velocity in football kicking"（J Biomech 2018）は、蹴る機械で、足首が固いほうが球速 / 足速（1.16 ± 0.02 と 1.10 ± 0.01）と有効質量が大きいと報告した（出版社の抄録）。Peacock の博士論文（Victoria University）は、リポジトリのボット対策で読めなかった（回避はしていない）。
+
+**扱い**：キック中の足首の剛性の実測値はない。L-20〜L-22 は、Lab の「足首の固さ」の範囲（20〜420 N·m/rad）の目安に使う（[ADR-0017](../decisions/0017-ankle-stiffness-input.md)）。L-23 と機械の研究は向き（固いほど球速が上がる）の参考で、値を合わせるのには使わない。
+
 ## 3. 調査テーマ
 
 | ID | テーマ | 目的 | 関係する Phase |
