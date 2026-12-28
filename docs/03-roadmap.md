@@ -17,7 +17,7 @@
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 完了 | 2026-12-28 | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
-| 芝でのバウンドの減速 | 仕様の案（保留） | — | [spec 009](../specs/009-turf-bounce/spec.md)・[tasks](../specs/009-turf-bounce/tasks.md) |
+| 芝でのバウンドの減速 | 仕様の案（保留） | — | [spec 010](../specs/010-turf-bounce/spec.md)・[tasks](../specs/010-turf-bounce/tasks.md) |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
