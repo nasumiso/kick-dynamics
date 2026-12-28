@@ -6,7 +6,7 @@
 
 > 2026-12-28 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 3（面接触・足形状）の締め**（[spec 007](../specs/007-area-contact/spec.md)、[tasks](../specs/007-area-contact/tasks.md)、[Phase 3 検証レポート](reports/p3-validation-report.md)）。平らな面・丸い面の面接触の実装、独立検証の照合、文献との比較、Lab での選択と表示まで終わった。Lab の既定は面接触・平らな面 ＋ 脚にした（[ADR-0015](decisions/0015-lab-default-after-area-contact.md)）。残りは画面の目視と完了の確認（P3-D1・P3-D3、人間）。足の部位の選択（3c）は保留。Phase 2 は完了（2026-12-12、[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)、[Phase 2a](reports/p2a-validation-report.md)・[Phase 2b 検証レポート](reports/p2b-validation-report.md)）
+**いま：Phase 3（面接触・足形状）が完了（2026-12-28）。次に着手する作業は未決定**（[spec 007](../specs/007-area-contact/spec.md)、[tasks](../specs/007-area-contact/tasks.md)、[Phase 3 検証レポート](reports/p3-validation-report.md)）。平らな面・丸い面の面接触の実装、独立検証の照合、文献との比較、Lab での選択と表示まで終わった。Lab の既定は面接触・平らな面 ＋ 脚にした（[ADR-0015](decisions/0015-lab-default-after-area-contact.md)）。足の部位の選択（3c）は、形と当て方のデータが見つからないため保留のまま。Phase 2 は完了（2026-12-12、[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)、[Phase 2a](reports/p2a-validation-report.md)・[Phase 2b 検証レポート](reports/p2b-validation-report.md)）
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
@@ -16,11 +16,11 @@
 | U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 完了 | 2026-12-12 | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
-| Phase 3　面接触・足形状 | 進行中（完了の確認待ち） | — | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
+| Phase 3　面接触・足形状 | 完了 | 2026-12-28 | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
-成熟度の現在：物理モデル PM-2（有限時間の点接触と最小の脚のモデル。ボールの変形は接近量で代用。面接触も実装済みで、PM-3 とするかは P3-D3 で確認する。`MODEL_VERSION` `0.4.0`。Lab の既定は面接触・平らな面 ＋ 脚、ADR-0015）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
+成熟度の現在：物理モデル PM-3（面接触と、平らな面・球面の一部の足の面、最小の脚のモデル。ボールの変形は接近量で代用。圧力は接触域で一様とし、摩擦は接触域の中心に集める。圧力・せん断の分布と局所的な滑り／固着は扱わない、05 §13。`MODEL_VERSION` `0.4.0`。Lab の既定は面接触・平らな面 ＋ 脚、ADR-0015）、UI UM-2。検証状態は実装検証済み、VAL は一部を文献と照合（VAL-01・VAL-10、VAL-04 の一部。VAL-04・VAL-10 は A1 の後にやり直した）。
 
 ## 1. 方針
 
@@ -118,7 +118,7 @@ M1.3 の地面バウンドは M1.2 の地面交差イベント検出を使うた
 | U1 完了 | PM-1（変えない） | UM-2（操作性を改善） | 変えない（Core の変更なし）。**到達（2026-11-22）**：spec 003 の AC-U を確認（AC-U06 の 3D クリックで方向を寄せる場面は関数のテストのみ） |
 | A1 完了 | PM-1（空力を更新） | UM-2 | 実装検証済み、VAL-04・VAL-10 を文献と再照合。**到達（2026-11-25）**：IV-07 の照合と差異の解決まで完了。VAL-04 の 30 m/s の軌道の差が 3.34 → 1.11 m（[A1 検証レポート](reports/a1-validation-report.md)） |
 | Phase 2 完了 | PM-2 | UM-2〜3 | 実装検証済み、接触時間・力は可能なら実測照合。**到達（2026-12-12）**：PM-2（変形は接近量で代用）/ UM-2。VER-K・VER-L に合格、IV-08・IV-09 の照合と差異の解決まで完了。VAL-06〜08 を文献と照合（合否なし、接触時間は約 2 割短い）、VAL-01 は脚で L-01 に近づいた（仮置きの値に依存）。VAL-07 の時間履歴は比べていない（[2a](reports/p2a-validation-report.md)・[2b 検証レポート](reports/p2b-validation-report.md)） |
-| Phase 3 完了 | PM-3 | UM-3 | 同上 |
+| Phase 3 完了 | PM-3 | UM-3 | 同上。**到達（2026-12-28）**：PM-3（圧力は接触域で一様とし、摩擦は接触域の中心に集める。圧力・せん断の分布と局所的な滑り／固着は扱わない、05 §13。足の部位の選択（3c）は保留）/ UM-2（時系列グラフはあるが、複数結果の比較とパラメータスイープの可視化がないため、UM-3 にはしない）。面接触の VER（06 §4.8）に合格、IV-10・IV-11 の照合と差異の解決まで完了。VAL-01・VAL-06〜08 を文献と比べた（合否なし、[Phase 3 検証レポート](reports/p3-validation-report.md)） |
 | Phase 4 完了 | PM-4 | UM-3 | 主要量の実測照合済み |
 | Phase 5 | PM-1 以上（ゲームが使う Core の版による） | UM-4 | ゲーム側の変更が Core の結果を変えないことの回帰テスト |
 

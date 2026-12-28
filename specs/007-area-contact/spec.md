@@ -1,6 +1,6 @@
 # 007 Phase 3：面接触と足の形 仕様
 
-> 状態：**§2 の範囲・§3 の段階・§7 の着手前の決定を承認済み**（2026-12-17、人間、P3-A0。案は 2026-12-16 に Claude Code が作成）。3a・3b の実装・照合・VAL と Lab の表示・既定の変更（ADR-0015）まで終わり、完了の確認待ち（2026-12-28、[tasks](tasks.md)）。以下は承認時の状態の記述。式・パラメータ・VER・API は、P3-A1（文献の確認）の後、P3-A2 で正本（05・06・04）に書く（spec 005 の P2-A0 → P2-A2 と同じ進め方）。§4〜§6・§8 は、P3-A2 で正本に書くまでの方針で、式・値・許容誤差は未決定。§4.1 の (b) は採用したが、圧力一様の近似の根拠は P3-A1 で確かめる（未検証）。
+> 状態：**完了**（2026-12-28、人間が確認。3c は保留、[tasks](tasks.md)）。**§2 の範囲・§3 の段階・§7 の着手前の決定を承認済み**（2026-12-17、人間、P3-A0。案は 2026-12-16 に Claude Code が作成）。3a・3b の実装・照合・VAL と Lab の表示・既定の変更（ADR-0015）まで終わった。以下は承認時の状態の記述。式・パラメータ・VER・API は、P3-A1（文献の確認）の後、P3-A2 で正本（05・06・04）に書く（spec 005 の P2-A0 → P2-A2 と同じ進め方）。§4〜§6・§8 は、P3-A2 で正本に書くまでの方針で、式・値・許容誤差は未決定。§4.1 の (b) は採用したが、圧力一様の近似の根拠は P3-A1 で確かめる（未検証）。
 > 材料：[Phase 3 の先行調査メモ](../../docs/research/phase3-contact-feasibility.md)（以下「調査メモ」）、[ADR-0009](../../docs/decisions/0009-plan-after-v1.md)、[03 §3・§5](../../docs/03-roadmap.md)、[02 の US-13・FR-25](../../docs/02-requirements.md)、Phase 2 の結果（[spec 005](../005-finite-contact/spec.md)、[ADR-0013](../../docs/decisions/0013-lab-default-contact-model.md)）。
 > 数式・パラメータの正本は [05](../../docs/05-physics-model.md)、検証は [06](../../docs/06-validation.md)、API は [04](../../docs/04-architecture.md)、文献・OQ・D は [research](../../docs/research/references-and-open-questions.md)。本書には方針だけを書く。
 
