@@ -4,7 +4,7 @@
 // 版 2（P2-D1、04 §6、ADR-0006）：接触モデル contactModel と、有限時間の接触の結果 contact（時間履歴を含む）を加えた。
 // 瞬間衝突では contact が null、有限時間の接触では impact が null。
 import type {
-  ContactHistory, ContactModel, ContactResult, FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult,
+  AreaHistory, ContactHistory, ContactModel, ContactResult, FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult,
   KickWarning, LegHistory, ParameterSet, SimulationSettings,
 } from '@kick-dynamics/physics-core';
 
@@ -19,10 +19,12 @@ type NumberColumns<T> = { readonly [K in keyof T]: T[K] extends Float64Array ? n
 export type LegHistoryJson = NumberColumns<LegHistory>;
 
 /** 接触の時間履歴（ContactHistory の各列を数値の配列にし、サンプル数を加えたもの）。単位・並びは ContactHistory と同じ。 */
-export type ContactHistoryJson = NumberColumns<Omit<ContactHistory, 'leg'>> & {
+export type ContactHistoryJson = NumberColumns<Omit<ContactHistory, 'leg' | 'area'>> & {
   /** サンプル数 N */
   readonly sampleCount: number;
   readonly leg: LegHistoryJson | null;
+  /** 面接触の列（05 §6.16.7、'compliant' では null） */
+  readonly area: NumberColumns<AreaHistory> | null;
 };
 
 export type ContactResultJson = Omit<ContactResult, 'history'> & { readonly history: ContactHistoryJson };
@@ -74,10 +76,10 @@ function columns<T extends object>(source: T): NumberColumns<T> {
 
 function contactToJson(contact: ContactResult): ContactResultJson {
   const { history, ...rest } = contact;
-  const { leg, ...main } = history;
+  const { leg, area, ...main } = history;
   return {
     ...rest,
-    history: { sampleCount: history.time.length, ...columns(main), leg: leg ? columns(leg) : null },
+    history: { sampleCount: history.time.length, ...columns(main), leg: leg ? columns(leg) : null, area: area ? columns(area) : null },
   };
 }
 

@@ -116,6 +116,7 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
   jointPenaltyStiffness: { id: 'P-42', symbol: 'k_J', unit: 'N/m', value: 1e8, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）。VER-L08 で見直す` },
   jointPenaltyDamping: { id: 'P-43', symbol: 'c_J', unit: 'N·s/m', value: 2e4, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
   jointGapThreshold: { id: 'P-44', symbol: 'ε_J', unit: 'm', value: 1e-3, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
+  footSurfaceRadius: { id: 'P-45', symbol: 'R_f', unit: 'm', value: 0.3, confidence: 'provisional', source: '出典なし（05 §10.2）。VAL で 0.2〜1.0 m を振って記録する' },
 };
 
 /** 表示用のパラメータの意味（05 §10.2 の「意味」列）。 */
@@ -130,5 +131,5 @@ export const PARAMETER_MEANINGS: Record<ParameterId, string> = {
   'P-30': 'ボールの内圧（ゲージ圧）', 'P-31': 'ボールの減衰係数', 'P-32': '摩擦の正則化の速さ', 'P-33': '接触の時間刻み',
   'P-34': '下腿の質量', 'P-35': '下腿の長さ', 'P-36': '下腿の重心の位置', 'P-37': '下腿の回転半径の比', 'P-38': '足首の点（足の物体座標）',
   'P-39': '既定の姿勢の底屈の角度', 'P-40': '足首の回転のばね', 'P-41': '足首の回転の減衰', 'P-42': '足首・膝の並進のペナルティのばね',
-  'P-43': '足首・膝の並進のペナルティの減衰', 'P-44': '足首の食い違いの警告の閾値',
+  'P-43': '足首・膝の並進のペナルティの減衰', 'P-44': '足首の食い違いの警告の閾値', 'P-45': '足の面の曲率半径',
 };

@@ -223,6 +223,16 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **`ContactHistory`**：`leg: LegHistory | null`（脚なしでは null）。`LegHistory`：`ankleForce`（3N）、`ankleTorque`（3N）、`ankleRotation`（3N）、`jointGap`（N）、`kneeForce`（3N、膝が自由なら 0）、下腿の位置・速度・姿勢・角速度。
   - **警告**：`ContactWarning` に `ankle-gap`・`ankle-large-rotation` を加える（05 §6.15.6）。
   - **結果の JSON**：`contact.leg`（`LegContactResult`）と、履歴の脚の列 `contact.history.leg`（`LegHistory` の各列を数値の配列にしたもの、脚なしでは null）を、`schemaVersion` 2 の中に含めた（P2-D1）。
+- 面接触（Phase 3、05 §6.16。P3-A2 で決定、2026-12-19。名前と細部は P3-B2・P3-C2 で決める）：
+  - **選び方**：`contactModel` に `'area'` を加える。`SimulationSettings` に `footSurface?: 'flat' | 'sphere'`（省略は `flat`）を加え、`sphere` は `area` のときだけ受け付ける（それ以外は `invalid-setting`）。`contactMaxTime` は `compliant` と同じ。`legModel` の `none` 以外は `compliant` または `area` と有限質量の足のときだけ受け付ける。Lab の既定は P3-D2 まで変えない（spec 007 §7 の 8）。
+  - **パラメータ**：`area` は `compliant` と同じ P-30〜P-33 を使い、P-07（$e$）を要求しない。`sphere` のときだけ P-45（$R_f$、`ParameterSet.footSurfaceRadius`）を要求する。範囲は 05 §10.3。
+  - **段階 API**：衝突直前の状態は、`flat` では `buildImpactSetup` のまま。`sphere` では 05 §6.16.3 の置き方をする `buildCurvedImpactSetup(input, params, footSurfaceRadius)`（`contact/setup.ts`、P3-C2 で実装、2026-12-20）。$R_f$ の範囲は `footSurfaceRadiusLowerBounds`（`contact/compliant.ts`）で、一括計算と `solveAreaContact` の両方で確かめる。接触の積分は `solveAreaContact(setup, params: AreaContactParameters, model)`（`contact/compliant.ts`。P3-B2 で 3a を実装、2026-12-19）。`AreaContactParameters` は `CompliantContactParameters` に `surface` と `footSurfaceRadius`（`sphere` のとき）を加えたもの。`solveCompliantContact` と同じ積分の関数を使い、幾何と法線の力だけを入れ替える。`compliant` の結果を変えない（VER-P16）。
+  - **`ContactResult`**：`area: AreaContactResult | null` を加える（`compliant` では null）。`AreaContactResult`：`surface`（`'flat' | 'sphere'`）、`footSurfaceRadius`（`flat` では null）、`maxContactRadius` と時刻、`maxFaceOverhang`（はみ出しがなければ 0）。`maxApproach` は $h$、`energy` の残ったばねのエネルギーは $\Delta P\,V(h(t_c))$（05 §6.16.7）。
+  - **`ContactHistory`**：`area: AreaHistory | null`。`AreaHistory`：`contactRadius`（N、$a$）、`normal`（3N、$\mathbf e$）。`approach` は $h$、`contactPoint` は $\mathbf p$。
+  - **警告**：`ContactWarning` に `contact-area-exceeds-face` を加える（05 §6.16.6）。エラーの種類は増やさない（$h \ge R$ は `contact-unstable`）。
+  - **結果の JSON**：`contact.area` と `contact.history.area`（`AreaHistory` の各列を数値の配列にしたもの）を加えた（P3-B2、2026-12-19。`compliant` では両方 null）。`schemaVersion` を上げるかは P3-D1 で ADR-0006 に従って決める（未決定）。
+  - **`MODEL_VERSION`**：`impulse`・`compliant` の結果は変わらないので、`area` を加えるだけでは上げない。Lab の既定を変えるかは P3-D2（ADR-0008）。
+  - **計算量**：閉じた式（平方根と四則演算が数回増えるだけ）なので、`compliant` と同じ程度の見込み。P3-B2 で計測する（spec 007 §7 の 9、OQ-18）。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
 

@@ -67,12 +67,13 @@ const phase1Table: ParameterSet = {
   jointPenaltyStiffness: undetermined('P-42', 'k_J', 'N/m', '05 §6.15'),
   jointPenaltyDamping: undetermined('P-43', 'c_J', 'N·s/m', '05 §6.15'),
   jointGapThreshold: undetermined('P-44', 'ε_J', 'm', '05 §6.15'),
+  footSurfaceRadius: undetermined('P-45', 'R_f', 'm', '05 §6.16'),
 };
 
 describe('ParameterSet', () => {
   it('covers every parameter ID of 05 §10.2 exactly once', () => {
     const ids = Object.values(phase1Table).map((entry) => entry.id).sort();
-    const expected = Array.from({ length: 44 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
+    const expected = Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
     expect(ids).toEqual(expected);
   });
 
