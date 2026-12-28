@@ -39,12 +39,13 @@ describe('running a kick from the UI state', () => {
   });
 });
 
-describe('Lab default contact model (P2-D2, ADR-0013)', () => {
-  it('uses the finite-time contact with the free-knee leg by default, and runs the initial input', () => {
-    expect(DEFAULT_SIMULATION_SETTINGS).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05, legModel: 'free-knee' });
+describe('Lab default contact model (P3-D2, ADR-0015)', () => {
+  it('uses the flat area contact with the free-knee leg by default, and runs the initial input', () => {
+    expect(DEFAULT_SIMULATION_SETTINGS).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'area', footSurface: 'flat', contactMaxTime: 0.05, legModel: 'free-knee' });
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET);
     if (!outcome.ok) throw new Error(outcome.reason);
-    expect(outcome.result.contactModel).toBe('compliant');
+    expect(outcome.result.contactModel).toBe('area');
+    expect(outcome.result.contact!.area!.surface).toBe('flat');
     expect(outcome.result.impact).toBeNull();
     expect(outcome.result.contact!.leg).not.toBeNull();
   });

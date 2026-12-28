@@ -73,7 +73,7 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
     id: 'P-29', symbol: 'ℓ_s', unit: 'm', value: 0.01, confidence: 'provisional',
     source: '出典なし。接地面の半径 約 1.5 cm、圧力一様の (2/3)a の目安（05 §10.2）。OQ-09',
   },
-  // 有限時間の点接触（05 §6.14）だけで使う。Lab の既定の接触モデルは瞬間衝突（Phase 2 の締めまで、ADR-0011）。
+  // 有限時間の点接触（05 §6.14）と面接触（05 §6.16、Lab の既定、ADR-0015）で使う。瞬間衝突では使わない。
   ballGaugePressure: {
     id: 'P-30', symbol: 'ΔP', unit: 'Pa', value: 88260, confidence: 'literature',
     source: 'Shinkai ら ISBS 2008（research の L-01）の試験のボールの内圧 900 g/cm² をゲージ圧とみなした値。k = 2πRΔP は L-11（係数は L-13 と食い違い、理論上未解決）（05 §10.2）',

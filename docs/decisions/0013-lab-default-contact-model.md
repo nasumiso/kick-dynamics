@@ -1,6 +1,6 @@
 # ADR-0013: Lab の既定の接触モデル（Phase 2 の締め）とモデルの版 0.3.0
 
-- Status: Accepted
+- Status: Accepted（決定 1 の Lab の既定は、2026-12-28 に [ADR-0015](0015-lab-default-after-area-contact.md) で面接触に置き換えた）
 - Date: 2026-12-12
 - 関連：[spec 005](../../specs/005-finite-contact/spec.md) §7 の 8、tasks P2-D2、[ADR-0008](0008-model-version.md)、[ADR-0011](0011-compliant-point-contact.md) の決定 4、[ADR-0012](0012-minimal-leg-model.md)、[Phase 2a 検証レポート](../reports/p2a-validation-report.md)、[Phase 2b 検証レポート](../reports/p2b-validation-report.md)、[04](../04-architecture.md) §6・§7
 

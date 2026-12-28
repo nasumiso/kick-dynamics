@@ -28,12 +28,14 @@ export const IMPULSE_SIMULATION_SETTINGS: SimulationSettings = {
 export const LAB_CONTACT_MAX_TIME = 0.05;
 
 /**
- * Lab の既定の計算設定（P2-D2、2026-12-12、人間が決定。ADR-0013）：有限時間の接触（05 §6.14）＋ 脚のモデル・膝は自由（05 §6.15）。
+ * Lab の既定の計算設定（P3-D2、2026-12-28、人間が決定。ADR-0015）：平らな足の面の面接触（05 §6.16）＋ 脚のモデル・膝は自由（05 §6.15）。
+ * それまでの既定（P2-D2、ADR-0013）は、有限時間の点接触（'compliant'）＋ 同じ脚。
  * 力項・接地・最大時間・δ_t は瞬間衝突の設定と同じ。Core の API の既定（contactModel を省略すると瞬間衝突）は変えていない。
  */
 export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = {
   ...IMPULSE_SIMULATION_SETTINGS,
-  contactModel: 'compliant',
+  contactModel: 'area',
+  footSurface: 'flat',
   contactMaxTime: LAB_CONTACT_MAX_TIME,
   legModel: 'free-knee',
 };
