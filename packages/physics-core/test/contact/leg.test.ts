@@ -509,3 +509,169 @@ describe('VER-L12 selection, errors and warnings', () => {
     expect(r.warnings).toContain('ankle-large-rotation');
   });
 });
+
+// ---- VER-R01〜R06（06 §4.7、spec 009）：足首の止まり（05 §6.15.9）。値はテスト用で、P-60・P-61 の採用値とは限らない ----
+
+const STOP_ANGLE = 0.96;
+/** θ_p = θ_max：当たった直後から止まりが働く脚 */
+const atStop = (stiffness: number, overrides: Partial<LegParameters> = {}) =>
+  leg({ plantarflexion: STOP_ANGLE, plantarflexionStop: { angle: STOP_ANGLE, stiffness }, ...overrides });
+
+function expectSameContact(a: ContactResult, b: ContactResult): void {
+  expect(b.duration).toBe(a.duration);
+  expect(b.ballAfter).toEqual(a.ballAfter);
+  expect(b.footAfter).toEqual(a.footAfter);
+  expect(b.leg!.shankAfter).toEqual(a.leg!.shankAfter);
+}
+
+describe('VER-R01 agreement with no ankle stop', () => {
+  const setup = obliqueSetup();
+  it('(a) k_stop = 0 gives exactly the result without the stop', () => {
+    const without = solve(setup, params({ gravity: G, leg: leg({ plantarflexion: STOP_ANGLE }) }));
+    const zero = solve(setup, params({ gravity: G, leg: atStop(0) }));
+    expectSameContact(without, zero);
+    expect(without.leg!.maxStopRotation).toBeNull();
+    expect(zero.leg!.maxStopRotation!).toBeGreaterThan(0);
+    expect(zero.leg!.energy.ankleStopEnergy).toBe(0);
+  });
+
+  it('(b) a stop that is not reached gives exactly the result without the stop', () => {
+    const without = solve(setup, params({ gravity: G, leg: leg({ plantarflexion: 0.3 }) }));
+    const far = solve(setup, params({ gravity: G, leg: leg({ plantarflexion: 0.3, plantarflexionStop: { angle: 0.3 + without.leg!.maxAnkleRotation + 0.01, stiffness: 3000 } }) }));
+    expectSameContact(without, far);
+    expect(far.leg!.maxStopRotation).toBe(0);
+  });
+});
+
+describe('VER-R02 the stop torque is the gradient of its energy', () => {
+  // k_θ = c_θ = 0 なので、履歴の足首のトルクは止まりだけ。θ_e の履歴から求めた U の数値微分（5 点の中心差分）と、トルクの仕事率を比べる
+  const dt = 1e-6;
+  const powerAndRate = (setup: ImpactSetup, stiffness: number) => {
+    const r = solve(setup, params({ timeStep: dt, leg: atStop(stiffness, { rotationalStiffness: 0 }) }));
+    const h = r.history;
+    const l = h.leg!;
+    const at = (a: Float64Array, i: number): Vec3 => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!];
+    const energy = (i: number) => 0.5 * stiffness * Math.max(0, l.ankleRotation[3 * i + 1]!) ** 2;
+    const samples: Array<{ power: number; rate: number; rotation: Vec3 }> = [];
+    for (let i = 100; i < h.time.length - 5; i += 97) {
+      samples.push({
+        power: -dot(at(l.ankleTorque, i), sub(at(h.footAngularVelocity, i), at(l.shankAngularVelocity, i))),
+        rate: (energy(i - 2) - 8 * energy(i - 1) + 8 * energy(i + 1) - energy(i + 2)) / (12 * dt),
+        rotation: at(l.ankleRotation, i),
+      });
+    }
+    return samples;
+  };
+
+  it('−τ · (ω_A − ω_S) equals dU/dt with rotation about all three axes', () => {
+    for (const stiffness of [10, 3000]) {
+      const samples = powerAndRate(obliqueSetup(), stiffness);
+      const peak = Math.max(...samples.map((s) => Math.abs(s.rate)));
+      expect(peak).toBeGreaterThan(0);
+      for (const s of samples) expectClose(s.power, s.rate, { relative: 0, absolute: 1e-6 * peak });
+      // 3 軸のずれが重なる構成であること（g の補正の項が効く）
+      for (const axis of [0, 1, 2]) expect(Math.max(...samples.map((s) => Math.abs(s.rotation[axis]!)))).toBeGreaterThan(1e-3);
+    }
+  });
+
+  it('g = ŷ when the rotation is about y_s only', () => {
+    const pose = footPose(NORMAL, 0.05, 0);
+    const setup = makeSetup({ normal: NORMAL, footArm: pose.arm, footOrientation: pose.orientation, footPointVelocity: [20, 0, 0] });
+    const r = solve(setup, params({ friction: 0, leg: atStop(3000, { rotationalStiffness: 0 }) }));
+    const l = r.history.leg!;
+    const i = Math.floor(r.history.time.length / 2);
+    const eta = l.ankleRotation[3 * i + 1]!;
+    expect(eta).toBeGreaterThan(0);
+    const axis = rotate([0, 1, 2, 3].map((j) => l.shankOrientation[4 * i + j]!) as unknown as Quat, [0, 1, 0]);
+    expectAllClose([l.ankleTorque[3 * i]!, l.ankleTorque[3 * i + 1]!, l.ankleTorque[3 * i + 2]!], scale(axis, -3000 * eta), { relative: 1e-10, absolute: 1e-10 });
+  });
+});
+
+describe('VER-R03 one-body limit of the stop', () => {
+  it('approaches the contact of one rigid body as k_stop grows, when the ball only pushes the foot into plantarflexion（仮置きの判定：単調に小さくなる）', () => {
+    // 矢状面の中だけで動く構成（s_y = 0）。並進のペナルティも一緒に硬くする（VER-L03 と同じ）
+    const pose = footPose(NORMAL, 0.05, 0);
+    const setup = makeSetup({ normal: NORMAL, footArm: pose.arm, footOrientation: pose.orientation, footPointVelocity: [20, 0, 1] });
+    const p = params({ friction: 0 });
+    const at = (lambda: number) => atStop(1e4 * lambda, { rotationalStiffness: 0, jointStiffness: 1e7 * lambda, jointDamping: 2e3 * lambda });
+    const reference = solveMerged(setup, p, mergedBody(at(1)));
+    const solutions = [1, 10, 100].map((lambda) => solve(setup, { ...p, leg: at(lambda) }));
+    const diffs = solutions.map((r) => length(sub(r.ballAfter.linearVelocity, reference)));
+    expect(diffs[1]!).toBeLessThan(diffs[0]!);
+    expect(diffs[2]!).toBeLessThan(diffs[1]!);
+    // 止まりがなければ、足首のばねのない脚は 1 つの剛体から離れたまま
+    const free = solve(setup, { ...p, leg: atStop(0, { rotationalStiffness: 0 }) });
+    expect(diffs[2]!).toBeLessThan(length(sub(free.ballAfter.linearVelocity, reference)) / 10);
+  }, 30_000);
+});
+
+describe('VER-R04 conservation and energy balance with the stop', () => {
+  it('momentum, angular momentum and energy are conserved without damping, friction and gravity', () => {
+    const setup = obliqueSetup();
+    const l = atStop(3000, { jointDamping: 0 });
+    const r = solve(setup, params({ damping: 0, friction: 0, leg: l }));
+    const s0 = initialShank(setup.foot, l);
+    const origin: Vec3 = [0, 0, 0];
+    const angular = (b: RigidBodyState, f: RigidBodyState, s: RigidBodyState) =>
+      add(add(angularMomentum(ballMass(), b, origin), angularMomentum(footMass(f.orientation), f, origin)), angularMomentum(shankMassProps(s), s, origin));
+    const linear = (b: RigidBodyState, f: RigidBodyState, s: RigidBodyState) => momentum([ball.mass, b], [foot.mass, f], [SHANK_MASS, s]);
+    expectAllClose(linear(r.ballAfter, r.footAfter, r.leg!.shankAfter), linear(setup.ball, setup.foot, s0), { relative: 1e-10, absolute: 1e-9 });
+    expectAllClose(angular(r.ballAfter, r.footAfter, r.leg!.shankAfter), angular(setup.ball, setup.foot, s0), { relative: 1e-9, absolute: 1e-9 });
+    const e = r.leg!.energy;
+    expect(e.ankleStopEnergy).toBeGreaterThan(0);
+    expectClose(kinetic(r.ballAfter, r.footAfter, r.leg!.shankAfter) + e.ankleSpringEnergy + e.ankleStopEnergy + e.jointSpringEnergy, kinetic(setup.ball, setup.foot, s0), { relative: 1e-9, absolute: 0 });
+  });
+
+  it('the energy balance (05 §6.15.7) closes with U when all damping, friction and gravity act', () => {
+    const r = solve(obliqueSetup(), params({ gravity: G, leg: atStop(3000, { rotationalDamping: 0.5 }) }));
+    const e = r.energy!;
+    const l = r.leg!.energy;
+    expect(l.ankleStopEnergy).toBeGreaterThan(0);
+    const predicted = e.kineticBefore - e.dampingWork - e.frictionWork - e.residualSpringEnergy - l.ankleSpringEnergy - l.ankleStopEnergy - l.jointSpringEnergy
+      - l.ankleDampingWork - l.jointDampingWork + e.gravityWork + l.kneeDriveWork;
+    expectClose(e.kineticAfter, predicted, { relative: 1e-8, absolute: 0 });
+  });
+});
+
+describe('VER-R05 mirror symmetry and time step with the stop', () => {
+  it('mirrored input gives the mirrored result', () => {
+    const setup = obliqueSetup();
+    const footMirrored = mirrorState(setup.foot);
+    const mirrored: ImpactSetup = {
+      ball: mirrorState(setup.ball), foot: { ...footMirrored, orientation: quatMultiply(footMirrored.orientation, [1, 0, 0, 0]) },
+      contactPoint: [setup.contactPoint[0], setup.contactPoint[1], -setup.contactPoint[2]],
+      contactNormal: [setup.contactNormal[0], setup.contactNormal[1], -setup.contactNormal[2]],
+    };
+    const l = atStop(3000, { ankleInFoot: [-0.08, 0.02, 0.04] });
+    const a = solve(setup, params({ gravity: G, leg: l }));
+    const b = solve(mirrored, params({ gravity: G, leg: { ...l, ankleInFoot: [-0.08, -0.02, 0.04] } }));
+    const tol = { relative: 1e-9, absolute: 1e-9 };
+    expectAllClose(b.ballAfter.linearVelocity, mirrorState(a.ballAfter).linearVelocity, tol);
+    expectAllClose(b.ballAfter.angularVelocity, mirrorState(a.ballAfter).angularVelocity, tol);
+    expectAllClose(b.leg!.shankAfter.angularVelocity, mirrorState(a.leg!.shankAfter).angularVelocity, tol);
+    expectClose(b.leg!.maxStopRotation!, a.leg!.maxStopRotation!, tol);
+  });
+
+  it('halving the step changes the ball velocity by less than 1e-6 even when the stop is reached during the contact（仮置き）', () => {
+    // 折れ目（η = 0）を接触の途中で通るので 4 次にはならない。既定の刻みの水準での差の上限だけを確かめる
+    const l = leg({ plantarflexion: STOP_ANGLE - 0.02, plantarflexionStop: { angle: STOP_ANGLE, stiffness: 3000 } });
+    const [coarse, fine] = [2e-6, 1e-6].map((timeStep) => solve(obliqueSetup(), params({ gravity: G, timeStep, eventTimeTolerance: 1e-12, leg: l })));
+    expect(coarse!.leg!.maxStopRotation!).toBeGreaterThan(0);
+    expect(length(sub(coarse!.ballAfter.linearVelocity, fine!.ballAfter.linearVelocity))).toBeLessThan(1e-6);
+  });
+});
+
+describe('VER-R06 range and errors of the stop', () => {
+  it('rejects θ_p > θ_max and invalid k_stop with invalid-parameter', () => {
+    const stops: Array<Partial<LegParameters>> = [
+      { plantarflexion: 1, plantarflexionStop: { angle: STOP_ANGLE, stiffness: 3000 } },
+      { plantarflexion: 0.5, plantarflexionStop: { angle: Number.NaN, stiffness: 3000 } },
+      { plantarflexion: 0.5, plantarflexionStop: { angle: STOP_ANGLE, stiffness: -1 } },
+      { plantarflexion: 0.5, plantarflexionStop: { angle: STOP_ANGLE, stiffness: Number.POSITIVE_INFINITY } },
+    ];
+    for (const s of stops) {
+      const r = solveCompliantContact(obliqueSetup(), params({ leg: leg(s) }), 'finite-mass');
+      expect(r.ok ? null : r.error.code).toBe('invalid-parameter');
+    }
+  });
+});

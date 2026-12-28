@@ -13,7 +13,7 @@ export interface KickPanel {
   readonly showStatus: (message: string, ok: boolean) => void;
   /** 外（方向ハンドル・制限）で変わった値を表示に反映する。onChange は呼ばない */
   readonly setValues: (values: KickFormValues) => void;
-  /** 足首の固さが計算に効く設定か（脚のモデルがあるか）。効かないときは操作できないようにする */
+  /** 足首の伸ばし具合と固さが計算に効く設定か（脚のモデルがあるか）。効かないときは操作できないようにする */
   readonly setAnkleAvailable: (available: boolean) => void;
 }
 
@@ -111,12 +111,15 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
     values.contactYmm, (v) => update({ contactYmm: v }));
   const ankle = slider({ label: '足首の固さ', unit: 'N·m/rad', min: r.ankleStiffness.min, max: r.ankleStiffness.max, step: 10, digits: 0, testId: 'ankle-stiffness' },
     values.ankleStiffness, (v) => update({ ankleStiffness: v }));
+  const plantarflexion = slider({ label: '足首の伸ばし具合', unit: '°', min: radToDeg(r.anklePlantarflexion.min), max: radToDeg(r.anklePlantarflexion.max), step: 1, digits: 0, testId: 'ankle-plantarflexion' },
+    values.anklePlantarflexionDeg, (v) => update({ anklePlantarflexionDeg: v }));
   const ankleHint = element('p', { class: 'hint' });
   const setAnkleAvailable = (available: boolean): void => {
     ankle.setDisabled(!available);
+    plantarflexion.setDisabled(!available);
     ankleHint.textContent = available
-      ? '左ほど足首の力を抜いた状態、右ほど固めた状態。足の芯の近くで当てると差は小さく、つま先寄りや足の横で当てると、ボールの飛ぶ向き・回転・速さが変わります。変更は次のキックから反映されます。'
-      : '足首の固さは、「計算の設定」で脚のモデル（下腿と足首）を選んだときだけ使えます。';
+      ? '伸ばし具合は、当てるときに足首をどこまで伸ばしているか。55° が伸ばしきった角度で、そこから先へは骨と靭帯で止まり、急に固くなります。固さは、左ほど足首の力を抜いた状態、右ほど筋肉で固めた状態。足の芯の近くで当てると差は小さく、つま先寄りや足の横で当てると、ボールの飛ぶ向き・回転・速さが変わります。変更は次のキックから反映されます。'
+      : '足首の伸ばし具合と固さは、「計算の設定」で脚のモデル（下腿と足首）を選んだときだけ使えます。';
   };
   setAnkleAvailable(true);
 
@@ -130,6 +133,7 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
     contactX.row,
     contactY.row,
     element('p', { class: 'hint' }, '接触位置 (s_x, s_y) は足の甲（接触面）のどこでボールに当てるか。打点のモード（W）で、足の面の矢印（赤：つま先、緑：内側）か水色の四角をドラッグしても変えられます（足が動き、ボールとの接触点は動きません。面接触の丸い足の面では、ボールに当たる点も動きます）。'),
+    plantarflexion.row,
     ankle.row,
     ankleHint,
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '足モデル'), modelSelect),
@@ -154,6 +158,7 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
       contactY.set(next.contactYmm);
       spinRows.forEach((s, i) => s.set(next.footSpinRpm[i]!));
       ankle.set(next.ankleStiffness);
+      plantarflexion.set(next.anklePlantarflexionDeg);
       modelSelect.value = next.footModel;
       showSpeedMs();
     },

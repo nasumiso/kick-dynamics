@@ -68,12 +68,15 @@ const phase1Table: ParameterSet = {
   jointPenaltyDamping: undetermined('P-43', 'c_J', 'N·s/m', '05 §6.15'),
   jointGapThreshold: undetermined('P-44', 'ε_J', 'm', '05 §6.15'),
   footSurfaceRadius: undetermined('P-45', 'R_f', 'm', '05 §6.16'),
+  ankleStopAngle: undetermined('P-60', 'θ_max', 'rad', '05 §6.15.9'),
+  ankleStopStiffness: undetermined('P-61', 'k_stop', 'N·m/rad', '05 §6.15.9'),
 };
 
 describe('ParameterSet', () => {
   it('covers every parameter ID of 05 §10.2 exactly once', () => {
     const ids = Object.values(phase1Table).map((entry) => entry.id).sort();
-    const expected = Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
+    // P-46〜P-59 は spec 008 のために空けてある
+    const expected = [...Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`), 'P-60', 'P-61'];
     expect(ids).toEqual(expected);
   });
 

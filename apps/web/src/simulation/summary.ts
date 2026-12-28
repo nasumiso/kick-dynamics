@@ -12,6 +12,8 @@ export function summarize(result: KickSimulationResult): string {
   const end = last ? (END_LABELS[last.type] ?? last.type) : '—';
   const carry = metrics.carry === null ? '—' : `${formatNumber(metrics.carry, 1)} m`;
   const contact = result.contact ? `接触 ${formatNumber(result.contact.duration * 1000, 2)} ms、` : '';
-  return `${contact}初速 ${formatNumber(msToKmh(metrics.launchSpeed), 1)} km/h、キャリー ${carry}、接地 ${contacts} 回、終了：${end}。`
+  const stopRotation = result.contact?.leg?.maxStopRotation ?? null;
+  const stop = stopRotation === null ? '' : `足首は${stopRotation > 0 ? '伸びきって止まりに当たった' : '伸びきらなかった'}、`;
+  return `${contact}${stop}初速 ${formatNumber(msToKmh(metrics.launchSpeed), 1)} km/h、キャリー ${carry}、接地 ${contacts} 回、終了：${end}。`
     + (result.warnings.length > 0 ? ` 警告：${result.warnings.map((w) => w.code).join(', ')}` : '');
 }

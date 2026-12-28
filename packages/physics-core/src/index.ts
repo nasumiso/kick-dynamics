@@ -51,7 +51,7 @@ export { footSurfaceRadiusLowerBounds, solveAreaContact, solveCompliantContact }
 export type {
   AreaContactParameters, AreaContactResult, AreaHistory,
   CompliantContactParameters, ContactEndReason, ContactEnergyBalance, ContactHistory, ContactResult, ContactWarning,
-  FootSurface, LegContactResult, LegEnergyBalance, LegHistory, LegParameters, ShankParams,
+  FootSurface, LegContactResult, LegEnergyBalance, LegHistory, LegParameters, PlantarflexionStop, ShankParams,
 } from './contact/compliant';
 
 export { computeFlightMetrics, spinComponents } from './metrics/flight-metrics';

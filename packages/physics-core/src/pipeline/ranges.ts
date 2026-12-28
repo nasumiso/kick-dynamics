@@ -83,6 +83,10 @@ export const ACCEPTED_RANGES = {
   jointPenaltyDamping: { min: 0, max: 1e6 },
   /** ε_J m（P-44）。正の有限値 */
   jointGapThreshold: { min: 0, max: Number.MAX_VALUE, minExclusive: true },
+  /** θ_max rad（P-60）。加えて θ_p ≤ θ_max（段階の API で確かめる） */
+  ankleStopAngle: { min: 0, max: Math.PI },
+  /** k_stop N·m/rad（P-61） */
+  ankleStopStiffness: { min: 0, max: 1e5 },
   /** 接触の最大時間 T_c s */
   contactMaxTime: { min: 0, max: 1, minExclusive: true },
   /** 接触のステップ数 T_c / Δt_c */

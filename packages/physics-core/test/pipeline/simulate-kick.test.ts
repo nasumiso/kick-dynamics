@@ -63,6 +63,8 @@ const parameters: ParameterSet = {
   jointPenaltyDamping: entry('P-43', 2e4),
   jointGapThreshold: entry('P-44', 1e-3),
   footSurfaceRadius: entry('P-45', 0.3),
+  ankleStopAngle: entry('P-60', 1.1),
+  ankleStopStiffness: entry('P-61', 3000),
 };
 
 /** ボールの後ろ下から、前方やや上へ蹴る入力。 */
@@ -511,6 +513,30 @@ describe('simulateKick with the leg model (Phase 2b, 05 §6.15)', () => {
     const missing = simulateKick(input, withValue('ankleRotationalStiffness', null), withLeg);
     expect(missing.ok ? null : missing.error.details).toEqual({ missing: ['P-40'] });
     expect(simulateKick(input, withValue('ankleRotationalStiffness', null), compliant).ok).toBe(true);
+  });
+
+  it('VER-R01 (c): omitting ankleStop or choosing false gives exactly the result without the stop', () => {
+    const omitted = run(input, parameters, withLeg);
+    const off = run(input, parameters, { ...withLeg, ankleStop: false });
+    expect(off.contact).toEqual(omitted.contact);
+    expect(omitted.contact!.leg!.maxStopRotation).toBeNull();
+    const on = run(input, withValue('ankleStopAngle', parameters.anklePlantarflexion.value), { ...withLeg, ankleStop: true });
+    expect(on.contact!.leg!.maxStopRotation).not.toBeNull();
+  });
+
+  it('VER-R06: the ankle stop needs a leg model, P-60 and P-61, and θ_p ≤ θ_max', () => {
+    const withStop: SimulationSettings = { ...withLeg, ankleStop: true };
+    const code = (p: ParameterSet, s: SimulationSettings) => {
+      const r = simulateKick(input, p, s);
+      return r.ok ? null : r.error.code;
+    };
+    expect(code(parameters, { ...compliant, ankleStop: true })).toBe('invalid-setting');
+    expect(code(withValue('ankleStopAngle', 1), withStop)).toBe('invalid-parameter');
+    expect(code(withValue('ankleStopStiffness', ACCEPTED_RANGES.ankleStopStiffness.max * 2), withStop)).toBe('invalid-parameter');
+    const missing = simulateKick(input, withValue('ankleStopStiffness', null), withStop);
+    expect(missing.ok ? null : missing.error.details).toEqual({ missing: ['P-61'] });
+    // 止まりを使わなければ、どちらも要求しない
+    expect(code(withValue('ankleStopStiffness', null), withLeg)).toBeNull();
   });
 
   it('applies the 05 §10.3 ranges of P-34 to P-44 only with the leg model', () => {

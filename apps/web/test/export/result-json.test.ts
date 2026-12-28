@@ -29,6 +29,7 @@ const cases: Array<[string, (typeof states)[number], SimulationSettings]> = [
   ['compliant, kinematic wall', states[2]!, COMPLIANT],
   ['compliant, free knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee')],
   ['compliant, driven knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'driven-knee')],
+  ['area, flat, free knee, ankle stop reached', { ...INITIAL_KICK_STATE, footContactLocation: [0.04, 0] as const }, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', 'flat', true)],
   ['area, flat, no leg', states[1]!, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'none')],
   ['area, sphere, free knee', { ...INITIAL_KICK_STATE, footContactLocation: [0.02, -0.01] as const }, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', 'sphere')],
 ];
@@ -100,11 +101,11 @@ describe('result file (AC-14)', () => {
     });
   }
 
-  it('writes every column of the contact history, including the leg and area columns (schema version 3)', () => {
+  it('writes every column of the contact history, including the leg and area columns (schema version 4)', () => {
     const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee'));
     if (!outcome.ok) throw new Error(outcome.reason);
     const file = JSON.parse(toResultJson(outcome.result, new Date(0))) as ResultFile;
-    expect(file.schemaVersion).toBe(3);
+    expect(file.schemaVersion).toBe(4);
     const history = outcome.result.contact!.history;
     expect(Object.keys(file.result.contact!.history).sort()).toEqual([...Object.keys(history), 'sampleCount'].sort());
     expect(Object.keys(file.result.contact!.history.leg!).sort()).toEqual(Object.keys(history.leg!).sort());

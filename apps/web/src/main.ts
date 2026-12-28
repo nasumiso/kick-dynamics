@@ -35,7 +35,7 @@ import { PreviousKickTracker } from './playback/previous-kick';
 import { type ContactPlaybackSpeed, PLAYBACK_SPEEDS, PlaybackClock } from './playback/playback-clock';
 import { ballSamplesAt, contactEndTime, contactFootSamples, contactShankSamples, playbackDuration } from './playback/kick-samples';
 import { createContactChartPanel } from './ui/contact-chart-panel';
-import { withAnkleStiffness } from './params/ankle-stiffness';
+import { withAnkleInput } from './params/ankle-input';
 import { DEFAULT_PARAMETER_SET } from './params/default-parameter-set';
 import { DEFAULT_SIMULATION_SETTINGS, runKick } from './simulation/run-kick';
 import { createSettingsPanel } from './ui/settings-panel';
@@ -300,7 +300,7 @@ function resetBall(): void {
 const playback = createPlaybackPanel(
   () => {
     // 入力はボールが原点で静止した状態を前提にするため、再生後のキックも初期位置から計算する（入力の状態は変えない）。
-    const outcome = runKick(kick, withAnkleStiffness(DEFAULT_PARAMETER_SET, kick.ankleStiffness), settings);
+    const outcome = runKick(kick, withAnkleInput(DEFAULT_PARAMETER_SET, kick), settings);
     if (!outcome.ok) {
       playback.showMessage(outcome.reason, false);
       resultPanel.show(null);
