@@ -18,7 +18,7 @@ import { createVelocityArrow, velocityArrowGeometry } from './render/velocity-ar
 import { createDirectionHandles } from './render/direction-handles';
 import { clampFaceLocation, createMoveHandles, footTravelRatio } from './render/move-handles';
 import { behindView } from './render/camera-presets';
-import { clampHitToRange, directionFromHit, directionTowardContact, hitOffset, limitDirection, onPadSide, padFrame, selectableHit } from './kick/contact-frame';
+import { clampHitToRange, directionFromHit, directionTowardContact, hitOffset, onPadSide, padFrame, selectableHit, turnAim } from './kick/contact-frame';
 import { KICK_INPUT_RANGES } from './kick/kick-state';
 import { createHitPad, createNotice } from './ui/hit-pad';
 import { DEFAULT_TOOL_MODE, grabbableHandles, type ToolMode } from './kick/tool-mode';
@@ -96,38 +96,21 @@ view.scene.add(moveHandles.object);
 view.onFrame(() => moveHandles.fitToScreen());
 // 打点パッドと知らせ（3D ビューの右下・上に重ねる）
 const notice = createNotice();
-/** 打点パッドの視点の水平の向き（カメラから注視点への向きの方位角）。カメラが真上にあるときは前の値を使う。 */
-let padAzimuth = 0;
-function cameraAzimuth(): number {
-  const x = view.controls.target.x - view.camera.position.x;
-  const z = view.controls.target.z - view.camera.position.z;
-  return Math.hypot(x, z) > 1e-6 ? Math.atan2(z, x) : padAzimuth;
-}
 const hitPad = createHitPad(radius, ([a, b]) => {
   if (clock !== null) return;
   const angles = footAngles(kick);
-  const front = onPadSide(kick.contactDirection, padAzimuth);
-  const from = front ? hitOffset(kick.contactDirection, padFrame(padAzimuth)) : null;
-  const hit = clampHitToRange(a, b, padAzimuth, angles, from);
-  if (!hit) return;
-  kick = { ...kick, contactDirection: directionFromHit(hit[0], hit[1], padFrame(padAzimuth)) };
+  const frame = padFrame(angles.azimuth);
+  const from = onPadSide(kick.contactDirection, angles.azimuth) ? hitOffset(kick.contactDirection, frame) : null;
+  const hit = clampHitToRange(a, b, angles, from);
+  kick = { ...kick, contactDirection: directionFromHit(hit[0], hit[1], frame) };
   render();
 });
-/** 打点パッドの表示：カメラの水平の向きから見た今の接触点と、今の足の移動方向で選べる範囲。 */
+/** 打点パッドの表示：足の移動方向の後ろから見た今の接触点と、選べる範囲。カメラの向きにはよらない（spec 003 §3）。 */
 function showHitPad(enabled: boolean): void {
   const angles = footAngles(kick);
-  const az = padAzimuth;
-  hitPad.show(hitOffset(kick.contactDirection, padFrame(az)), onPadSide(kick.contactDirection, az), enabled,
-    (a, b) => selectableHit(a, b, az, angles));
+  hitPad.show(hitOffset(kick.contactDirection, padFrame(angles.azimuth)), onPadSide(kick.contactDirection, angles.azimuth), enabled,
+    (a, b) => selectableHit(a, b, angles));
 }
-// カメラを回したら、打点パッドの視点も合わせる。
-view.onFrame(() => {
-  const az = cameraAzimuth();
-  if (Math.abs(az - padAzimuth) < 1e-4) return;
-  padAzimuth = az;
-  showHitPad(clock === null);
-});
-padAzimuth = cameraAzimuth();
 // 操作モード（spec 006 §3）：3D ビューのハンドルをモードで切り替える。モードはキックとリセットで変わらない。
 let toolMode: ToolMode = DEFAULT_TOOL_MODE;
 const toolBar = createToolBar(toolMode, (mode) => {
@@ -163,10 +146,10 @@ function updatePreviousTrajectory(): void {
     view.scene.add(previousView.object);
   }
 }
-/** 足の移動方向を変える（spec 003 §4）。接触点は動かさず、打点が上限を超える向きへは範囲の端で止める。 */
+/** 足の移動方向を変える（spec 003 §3・§4）。方位を変えると接触点も一緒に回り、打点は変わらない。仰角は範囲の端で止める。 */
 function setDirection(requested: DirectionAngles): void {
-  const limited = limitDirection(footAngles(kick), requested, kick.contactDirection, elevationRange);
-  kick = { ...kick, footAzimuth: limited.azimuth, footElevation: limited.elevation };
+  const { angles, d } = turnAim({ angles: footAngles(kick), d: kick.contactDirection }, requested, elevationRange);
+  kick = { ...kick, contactDirection: d, footAzimuth: angles.azimuth, footElevation: angles.elevation };
   kickPanel.setValues(toFormValues(kick));
   render();
 }

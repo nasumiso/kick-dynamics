@@ -4,7 +4,7 @@ import { buildImpactSetup } from '@kick-dynamics/physics-core';
 import { describe, expect, it } from 'vitest';
 import {
   clampHitToRange, directionFromHit, directionTowardContact, HIT_LIMIT, hitOffset, limitDirection, onPadSide, PAD_EDGE,
-  padFrame, selectableHit, withinHitLimit,
+  padFrame, selectableHit, turnAim, withinHitLimit,
 } from '../../src/kick/contact-frame';
 import { INITIAL_KICK_STATE, KICK_INPUT_RANGES, toKickInput } from '../../src/kick/kick-state';
 import { WORKING_GEOMETRY } from '../../src/params/working-values';
@@ -56,45 +56,67 @@ describe('pad frame (horizontal view)', () => {
 });
 
 describe('selectable range (AC-U02)', () => {
-  it('contains the pad center when the camera looks along the foot direction (V view)', () => {
-    for (const dir of directionGrid) expect(selectableHit(0, 0, dir.azimuth, dir)).toBe(true);
+  it('always contains the pad center', () => {
+    for (const dir of directionGrid) expect(selectableHit(0, 0, dir)).toBe(true);
   });
 
-  it('makes the foot approach the ball for every selectable or clamped hit, from any camera direction', () => {
-    for (const padPsi of [0, 45, 120, 180, -90].map(degToRad)) {
-      for (const dir of directionGrid) {
-        for (const [a, b] of hitGrid) {
-          const hit = clampHitToRange(a, b, padPsi, dir, null);
-          if (!hit) continue; // カメラが足の前にあると、選べる点がないことがある
-          expect(selectableHit(hit[0], hit[1], padPsi, dir)).toBe(true);
-          const d = directionFromHit(hit[0], hit[1], padFrame(padPsi));
-          const input = toKickInput({ ...INITIAL_KICK_STATE, contactDirection: d, footAzimuth: dir.azimuth, footElevation: dir.elevation });
-          expect(buildImpactSetup(input, WORKING_GEOMETRY).ok).toBe(true);
-        }
+  it('makes the foot approach the ball for every selectable or clamped hit', () => {
+    for (const dir of directionGrid) {
+      for (const [a, b] of hitGrid) {
+        const hit = clampHitToRange(a, b, dir, null);
+        expect(selectableHit(hit[0], hit[1], dir)).toBe(true);
+        const d = directionFromHit(hit[0], hit[1], padFrame(dir.azimuth));
+        const input = toKickInput({ ...INITIAL_KICK_STATE, contactDirection: d, footAzimuth: dir.azimuth, footElevation: dir.elevation });
+        expect(buildImpactSetup(input, WORKING_GEOMETRY).ok).toBe(true);
       }
     }
   });
 
   it('stops a drag at the edge of the range along the way from the current hit', () => {
     const dir = angles(0, 35);
-    expect(clampHitToRange(0.1, -0.2, 0, dir, [0, 0])).toEqual([0.1, -0.2]);
+    expect(clampHitToRange(0.1, -0.2, dir, [0, 0])).toEqual([0.1, -0.2]);
     // θ = 35° では、上の縁は選べない（d·f が −0.31 より大きい）
-    expect(selectableHit(0, 0.95, 0, dir)).toBe(false);
-    const [a, b] = clampHitToRange(0, 0.95, 0, dir, [0, 0])!;
+    expect(selectableHit(0, 0.95, dir)).toBe(false);
+    const [a, b] = clampHitToRange(0, 0.95, dir, [0, 0]);
     expect(a).toBeCloseTo(0, 12);
     expect(b).toBeLessThan(0.95);
     const d = directionFromHit(a, b, padFrame(0));
     expect(dot(d, anglesToDirection(dir))).toBeCloseTo(-Math.sqrt(1 - HIT_LIMIT * HIT_LIMIT), 6);
   });
 
-  it('does not depend on the foot azimuth: the pad shows the camera view', () => {
-    // ψ を変えても、同じ接触点の打点は変わらない（パッドの視点はカメラ）
-    const d: [number, number, number] = [-0.8, 0.2, 0.3];
-    const l = Math.hypot(...d);
-    const unit: Vec3 = [d[0] / l, d[1] / l, d[2] / l];
-    expect(hitOffset(unit, padFrame(0))).toEqual(hitOffset(unit, padFrame(0)));
-    expect(onPadSide(unit, 0)).toBe(true);
-    expect(onPadSide(unit, Math.PI)).toBe(false);
+  it('tells the foot side of the ball from the far side', () => {
+    const d = directionFromHit(0.3, 0.2, padFrame(0));
+    expect(onPadSide(d, 0)).toBe(true);
+    expect(onPadSide(d, Math.PI)).toBe(false);
+  });
+});
+
+describe('turn aim (AC-U03, AC-U04)', () => {
+  it('keeps the hit on the pad and turns the contact point with ψ', () => {
+    for (const from of directionGrid) {
+      for (const [a, b] of hitGrid) {
+        if (!selectableHit(a, b, from)) continue;
+        const d = directionFromHit(a, b, padFrame(from.azimuth));
+        for (const psi of [-180, -75, 0, 40, 179]) {
+          const next = turnAim({ angles: from, d }, { azimuth: degToRad(psi), elevation: from.elevation }, range);
+          const hit = hitOffset(next.d, padFrame(next.angles.azimuth));
+          expect(hit[0]).toBeCloseTo(a, 9);
+          expect(hit[1]).toBeCloseTo(b, 9);
+          expect(Math.hypot(...next.d)).toBeCloseTo(1, 12);
+          expect(Math.cos(next.angles.azimuth - degToRad(psi))).toBeCloseTo(1, 9); // 方位は範囲で止まらない
+          expect(next.angles.elevation).toBeCloseTo(from.elevation, 6);
+        }
+      }
+    }
+  });
+
+  it('leaves the contact point alone when only θ changes, and stops θ at the edge of the range', () => {
+    const d = directionFromHit(0, 0.8, padFrame(0));
+    const next = turnAim({ angles: angles(0, 0), d }, angles(0, 60), range);
+    expect(next.d).toEqual(d);
+    expect(withinHitLimit(d, anglesToDirection(next.angles))).toBe(true);
+    expect(next.angles.elevation).toBeLessThan(degToRad(60));
+    expect(next.angles.elevation).toBeGreaterThan(0);
   });
 });
 

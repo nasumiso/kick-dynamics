@@ -1,6 +1,6 @@
-// 打点パッド（spec 003 §4）：カメラの水平の向きからボールを水平に見た円の上で、打点 (a, b)（中心からのずれ / 半径）を選ぶ。
-// 今の足の移動方向では選べない部分を、画素ごとに判定して灰色にする。範囲への寄せは呼び出し側で行う。
-// 接触点がボールの裏側（カメラから見えない側）にあるときは、投影した位置を白抜きで示す。
+// 打点パッド（spec 003 §4）：足の移動方向の後ろからボールを水平に見た円の上で、打点 (a, b)（中心からのずれ / 半径）を選ぶ。
+// カメラを動かしても図は変わらない。今の足の移動方向では選べない部分を、画素ごとに判定して灰色にする。範囲への寄せは呼び出し側で行う。
+// 接触点がボールの裏側（足と反対の側）にあるときは、投影した位置を白抜きで示す。
 // 回転量は表示しない（回転は Core の計算の結果としてだけ示す）。
 import { element, formatNumber } from './dom';
 
@@ -54,7 +54,7 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
   const readout = element('div', { class: 'pad-readout', 'data-testid': 'hit-readout' });
   const root = element('div', { class: 'overlay-pad', 'data-testid': 'hit-pad-panel' },
     element('div', { class: 'pad-title' }, '打点'),
-    element('div', { class: 'pad-sub' }, 'カメラの向き（水平）からボールを見た図。灰色は今の足の向きでは選べない。V で足の後ろから'),
+    element('div', { class: 'pad-sub' }, '蹴る方向の後ろから見たボール。真ん中を蹴るとまっすぐ、右を蹴ると左へ、左を蹴ると右へ飛ぶ。灰色は選べない'),
     canvas as unknown as Node,
     readout,
   );
@@ -124,7 +124,8 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
     // mm に丸めてから向きを決める（−0.0… を「左 0 mm」としない）
     const right = Math.round(hit[0] * radius * 1000) + 0;
     const up = Math.round(hit[1] * radius * 1000) + 0;
-    readout.textContent = `${front ? '' : '裏側：'}中心から ${right >= 0 ? '右' : '左'} ${formatNumber(Math.abs(right), 0)} mm・${up >= 0 ? '上' : '下'} ${formatNumber(Math.abs(up), 0)} mm`;
+    // 1 行に収める（折り返すとパッドの位置が動き、ドラッグ中に打点がずれる）
+    readout.textContent = `${front ? '' : '裏側：'}${right >= 0 ? '右' : '左'} ${formatNumber(Math.abs(right), 0)} mm・${up >= 0 ? '上' : '下'} ${formatNumber(Math.abs(up), 0)} mm`;
   };
   return { root, show };
 }

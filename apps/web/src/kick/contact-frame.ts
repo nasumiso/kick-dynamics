@@ -1,6 +1,7 @@
 // 打点と足の移動方向の関係（spec 003 §3）。UI の状態の表し方で、Core のキック入力の定義（05 §6.2）は変えない。
-// 接触点 d はワールド座標で持ち、足の移動方向 f を変えても動かさない。打点 (a, b) は、カメラの水平の向きから
-// ボールを水平に見たときの、ボールの中心からのずれ（右・上、半径で割った値）。足の移動方向を変えても打点は動かない。
+// 打点 (a, b) は、足の移動方向の水平成分の後ろからボールを水平に見たときの、ボールの中心からのずれ（右・上、半径で割った値）。
+// カメラの向きにはよらない。方位角 ψ を変えると、接触点 d も鉛直軸まわりに同じだけ回る（打点は変わらない、ADR-0016）。
+// 仰角 θ を変えても d は動かない。
 import type { Vec3 } from '@kick-dynamics/physics-core';
 import { anglesToDirection, directionToAngles, type DirectionAngles } from '../units/direction';
 
@@ -71,6 +72,14 @@ function wrapAngle(x: number): number {
   return w === -Math.PI ? Math.PI : w;
 }
 
+/** 鉛直軸まわりに ψ の増える向き（+x → +z）へ angle だけ回す。 */
+export function rotateAboutVertical(v: Vec3, angle: number): Vec3 {
+  if (angle === 0) return v;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]];
+}
+
 function clampElevation(angles: DirectionAngles, range: ElevationRange): DirectionAngles {
   return { azimuth: wrapAngle(angles.azimuth), elevation: Math.min(range.max, Math.max(range.min, angles.elevation)) };
 }
@@ -108,6 +117,21 @@ export function limitDirection(from: DirectionAngles, to: DirectionAngles, d: Ve
   return at(lo);
 }
 
+export interface Aim {
+  readonly angles: DirectionAngles;
+  readonly d: Vec3;
+}
+
+/**
+ * 足の移動方向を変える（spec 003 §3・§4）。ψ の変化の分だけ接触点 d も鉛直軸まわりに回し、打点 (a, b) を保つ。
+ * f と d の位置関係は ψ によらないので、範囲の端で止まるのは θ だけ。
+ */
+export function turnAim(from: Aim, to: DirectionAngles, range: ElevationRange): Aim {
+  const azimuth = wrapAngle(to.azimuth);
+  const d = rotateAboutVertical(from.d, wrapAngle(azimuth - from.angles.azimuth));
+  return { angles: limitDirection({ azimuth, elevation: from.angles.elevation }, { azimuth, elevation: to.elevation }, d, range), d };
+}
+
 /**
  * 接触点 d に対して範囲外の方向を、範囲内の向きへ寄せる（3D クリック、spec 003 §4）。範囲内ならそのまま返す。
  * 最も近い向きになるとは限らない（θ の制限で円錐の縁への射影が使えないときは、n の向きへ戻す）。
@@ -142,47 +166,45 @@ export function directionTowardContact(d: Vec3, current: DirectionAngles, range:
   return clampElevation(nAngles, range);
 }
 
-/**
- * 打点パッドで (a, b) を選べるか：パッドの縁の内側で、今の足の移動方向に対して入力の範囲内。
- * padAzimuth はパッドの視点（カメラ）の水平の向き。パッドに描くのは視点の側の半球なので、その点は常に視点の側にある。
- */
-export function selectableHit(a: number, b: number, padAzimuth: number, angles: DirectionAngles): boolean {
+/** 打点パッドで (a, b) を選べるか：パッドの縁の内側で、今の足の移動方向に対して入力の範囲内。 */
+export function selectableHit(a: number, b: number, angles: DirectionAngles): boolean {
   if (Math.hypot(a, b) > PAD_EDGE) return false;
-  return withinHitLimit(directionFromHit(a, b, padFrame(padAzimuth)), anglesToDirection(angles));
+  return withinHitLimit(directionFromHit(a, b, padFrame(angles.azimuth)), anglesToDirection(angles));
 }
 
-/** 接触点が、パッドの視点の側の半球にあるか（裏側ならパッドには投影した位置を白抜きで示す）。 */
-export function onPadSide(d: Vec3, padAzimuth: number): boolean {
-  return d[0] * Math.cos(padAzimuth) + d[2] * Math.sin(padAzimuth) < 0;
+/** 接触点が、パッドに描く側（足の側）の半球にあるか（裏側ならパッドには投影した位置を白抜きで示す）。 */
+export function onPadSide(d: Vec3, azimuth: number): boolean {
+  return d[0] * Math.cos(azimuth) + d[2] * Math.sin(azimuth) < 0;
 }
 
 /**
  * 選べない打点を、選べる範囲へ寄せる。from（今の打点）が選べるなら、from から求めた点へ進み、範囲を出る手前で止める。
- * from が使えないとき（接触点が裏側など）は、格子の上で求めた点に最も近い選べる点にする。選べる点がなければ null。
+ * from が使えないとき（接触点が裏側など）は、格子の上で求めた点に最も近い選べる点にする。
+ * パッドの中心は、θ の範囲（−45〜60°）ではいつも選べるので、選べる点は必ずある。
  */
 export function clampHitToRange(
-  a: number, b: number, padAzimuth: number, angles: DirectionAngles, from: readonly [number, number] | null,
-): readonly [number, number] | null {
-  if (selectableHit(a, b, padAzimuth, angles)) return [a, b];
-  if (from && selectableHit(from[0], from[1], padAzimuth, angles)) {
+  a: number, b: number, angles: DirectionAngles, from: readonly [number, number] | null,
+): readonly [number, number] {
+  if (selectableHit(a, b, angles)) return [a, b];
+  if (from && selectableHit(from[0], from[1], angles)) {
     let lo = 0;
     let hi = 1;
     for (let i = 0; i < 30; i++) {
       const mid = (lo + hi) / 2;
-      if (selectableHit(from[0] + mid * (a - from[0]), from[1] + mid * (b - from[1]), padAzimuth, angles)) lo = mid;
+      if (selectableHit(from[0] + mid * (a - from[0]), from[1] + mid * (b - from[1]), angles)) lo = mid;
       else hi = mid;
     }
     return [from[0] + lo * (a - from[0]), from[1] + lo * (b - from[1])];
   }
   const n = 60;
-  let best: readonly [number, number] | null = null;
-  let bestDistance = Infinity;
+  let best: readonly [number, number] = [0, 0];
+  let bestDistance = Math.hypot(a, b);
   for (let i = 0; i <= n; i++) {
     for (let j = 0; j <= n; j++) {
       const x = -1 + (2 * i) / n;
       const y = -1 + (2 * j) / n;
       const distance = Math.hypot(x - a, y - b);
-      if (distance < bestDistance && selectableHit(x, y, padAzimuth, angles)) {
+      if (distance < bestDistance && selectableHit(x, y, angles)) {
         best = [x, y];
         bestDistance = distance;
       }
