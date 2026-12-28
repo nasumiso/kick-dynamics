@@ -21,8 +21,10 @@ export interface KickState {
   /** ω_A rad/s（ワールド座標） */
   readonly footAngularVelocity: Vec3;
   readonly footModel: FootModel;
-  /** 足首の固さ：足首の回転のばね k_θ N·m/rad（P-40、ADR-0017）。KickInput ではなくパラメータとして渡す（params/ankle-stiffness.ts） */
+  /** 足首の固さ：足首の回転のばね k_θ N·m/rad（P-40、ADR-0017）。KickInput ではなくパラメータとして渡す（params/ankle-input.ts） */
   readonly ankleStiffness: number;
+  /** 足首の伸ばし具合：当てるときの底屈の角度 θ_p rad（P-39、spec 009）。ankleStiffness と同じく、パラメータとして渡す */
+  readonly anklePlantarflexion: number;
 }
 
 /** 入力範囲（暫定、2026-10-19）。角度は rad、速さは m/s、長さは m、角速度は rad/s。 */
@@ -34,6 +36,8 @@ export const KICK_INPUT_RANGES = {
   footAngularVelocity: { min: -50, max: 50 },
   /** N·m/rad。人の足首の測定値の幅の目安（力を抜いた状態 約 24、歩行中の最大 約 420。research の L-20・L-22、ADR-0017） */
   ankleStiffness: { min: 20, max: 420 },
+  /** rad。30° から、足首の止まりの角度 55°（P-60）まで（spec 009） */
+  anklePlantarflexion: { min: degToRad(30), max: degToRad(55) },
 } as const;
 
 export const INITIAL_KICK_STATE: KickState = {
@@ -46,6 +50,7 @@ export const INITIAL_KICK_STATE: KickState = {
   footAngularVelocity: [0, 0, 0],
   footModel: 'finite-mass',
   ankleStiffness: DEFAULT_PARAMETER_SET.ankleRotationalStiffness.value!,
+  anklePlantarflexion: DEFAULT_PARAMETER_SET.anklePlantarflexion.value!,
 };
 
 /** Core に渡す KickInput（SI）。v_A^p = |v_A^p| (cos θ cos ψ, sin θ, cos θ sin ψ)。 */

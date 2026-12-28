@@ -34,6 +34,10 @@
 - 列と `contactModel` の値が増えたので、「形式を変えたら版を上げる」に従った。P3-B2（2026-12-19）から P3-D1 までの開発中の出力には、版 2 のまま `area` の項目を持つものがある。
 - 大きさ：Lab の既定の入力（脚あり）で、点接触 約 14.3 MB、面接触の平らな面 約 16.6 MB、丸い面 約 18.6 MB。小さくする方法は未決定のまま。
 
+## 改定：版 4（2026-12-28、spec 009）
+
+- 足首の止まり（05 §6.15.9）を加えたため、`schemaVersion` を 4 に上げた。設定に `ankleStop`、`contact.leg` に `maxStopRotation`（止まりを入れなければ null）、`contact.leg.energy` に `ankleStopEnergy`、`parameters` に P-60・P-61 を加えた。履歴の `ankleTorque` は止まりのトルクを含む。他の項目は版 3 と同じ。
+
 ## Consequences
 
 - 1 ファイルで再実行に必要なものがすべてそろい、AC-14 を往復テストで確かめられる。

@@ -9,7 +9,8 @@ const entries = Object.values(DEFAULT_PARAMETER_SET) as Array<ParameterEntry<unk
 describe('default parameter set (a copy of 05 §10.2)', () => {
   it('covers every parameter ID of 05 §10.2 exactly once, with a meaning for each', () => {
     const ids = entries.map((e) => e.id).sort();
-    const expected = Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}` as ParameterId);
+    // P-46〜P-59 は spec 008 のために空けてある
+    const expected = [...Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}` as ParameterId), 'P-60' as const, 'P-61' as const];
     expect(ids).toEqual(expected);
     for (const id of expected) expect(PARAMETER_MEANINGS[id]).toBeTruthy();
   });

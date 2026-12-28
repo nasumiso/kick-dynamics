@@ -1,4 +1,4 @@
-// 表示の設定パネル（表示専用、物理の計算には影響しない）：足の直方体とそのラベル・軸（と、脚のモデルの接触の再生中の下腿）、
+// 表示の設定パネル（表示専用、物理の計算には影響しない）：足の直方体とそのラベル・軸（と、脚のモデルを使うときの下腿）、
 // 前回の軌道の重ね描き（FR-22 の最小版）の表示を ON/OFF する。
 // 視点：足の移動方向の水平成分の真後ろから見る（ゴルフゲームのショットの視点、spec 003 §4）。
 import { element, section } from './dom';
@@ -31,7 +31,7 @@ export function createDisplayPanel(initial: DisplaySettings, onChange: (settings
   behind.addEventListener('click', onViewBehind);
   installShortcuts({ behind });
   return section('表示',
-    element('label', { class: 'check-row' }, foot, ' 足（直方体・面のラベル・軸）と、接触の再生中の下腿'),
+    element('label', { class: 'check-row' }, foot, ' 足（直方体・面のラベル・軸）と、下腿（脚のモデルを使うとき）'),
     element('label', { class: 'check-row' }, previous, ' 前回の軌道（紫の破線。条件を変えたキックとの比べ）'),
     element('div', { class: 'buttons' }, behind),
   );

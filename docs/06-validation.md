@@ -205,7 +205,7 @@ VER に合格しても、モデルが実物を再現していることにはな�
 | VER-L12 | 選び方・エラー・警告 | (a) 脚のモデルを無限質量の足・瞬間衝突と組み合わせる、(b) 食い違いが $\varepsilon_J$ を超える構成（$k_J$ が小さい）、(c) $\lvert\boldsymbol\theta_e\rvert > \pi/2$ になる構成、(d) 段階の API に、対角は正だが正定値でない対称な下腿の慣性を与える、(e) 範囲の中の粗い刻み（$\Delta t_c = 10^{-4}$ s）で発散する構成（膝は自由・動かす）と、同じ刻みで減衰・摩擦なしの構成 | (a) `invalid-setting`、(b) 警告 `ankle-gap`、(c) 警告 `ankle-large-rotation`、(d) `invalid-parameter`、(e) 発散する構成は `contact-unstable`（05 §6.14.5）、減衰・摩擦なしは成功 | 厳密（エラー・警告の種類） | 2 |
 | VER-L13 | 脚なしを選んだときの不変 | 脚のモデルを選ばない | 2a の結果（VER-K の既存のテスト）と完全に一致 | 厳密 | 2 |
 
-**足首の止まり（spec 009、05 §6.15.9）**：状態は案（IV-14 の導出の前）。番号 VER-Q は spec 008 が使う。
+**足首の止まり（spec 009、05 §6.15.9）**：Core の自動テストは `packages/physics-core/test/contact/leg.test.ts`・`test/pipeline/simulate-kick.test.ts`（2026-12-28 に合格）。IV-14 の照合は未了。番号 VER-Q は spec 008 が使う。
 
 | ID | 内容 | 前提 | 期待される関係 | 許容誤差 | Phase |
 |---|---|---|---|---|---|

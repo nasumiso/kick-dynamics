@@ -26,7 +26,9 @@ registerHooks({
   },
 });
 
-const { DEFAULT_PARAMETER_SET: P } = await import(new URL('apps/web/src/params/default-parameter-set.ts', root).href);
+const { DEFAULT_PARAMETER_SET: LAB_DEFAULTS } = await import(new URL('apps/web/src/params/default-parameter-set.ts', root).href);
+// 記録したレポートの値を再現するため、当時の既定の底屈の角度 60° を使う（P-39 は spec 009 で 42° に変えた）。足首の止まり（ankleStop）も入れない。
+const P = { ...LAB_DEFAULTS, anklePlantarflexion: { ...LAB_DEFAULTS.anklePlantarflexion, value: Math.PI / 3, source: '記録した時点の仮置き（spec 009 の前）' } };
 const { IMPULSE_SIMULATION_SETTINGS: DEFAULT_SIMULATION_SETTINGS } = await import(new URL('apps/web/src/simulation/run-kick.ts', root).href);
 const { INITIAL_KICK_STATE: K0, toKickInput } = await import(new URL('apps/web/src/kick/kick-state.ts', root).href);
 const { simulateKick, MODEL_VERSION } = await import(coreEntry);

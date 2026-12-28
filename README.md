@@ -39,7 +39,7 @@ KickDynamics は、キックの物理現象を解明・再現することを目�
 | 項目 | 状態 |
 |---|---|
 | 成熟度 | 物理モデル PM-3、機能 UI UM-2（[03 §2](docs/03-roadmap.md)） |
-| KickDynamics Core（`packages/physics-core/`） | Phase 1 のモデル（瞬間点接触・飛翔・バウンドと転がり）と Phase 2 のモデル（有限時間の点接触、足首でつないだ下腿）、Phase 3 の面接触（平らな面・丸い面）を実装。モデルの版 `0.4.0`（[ADR-0008](docs/decisions/0008-model-version.md)。V1 の後に $\kappa$ を文献値へ、A1 で空力係数を $(Re, S)$ の表へ置き換え、Phase 2 で有限時間の接触と脚のモデル、Phase 3 で面接触を加えた。Lab の既定は面接触・平らな面 ＋ 脚、[ADR-0015](docs/decisions/0015-lab-default-after-area-contact.md)） |
+| KickDynamics Core（`packages/physics-core/`） | Phase 1 のモデル（瞬間点接触・飛翔・バウンドと転がり）と Phase 2 のモデル（有限時間の点接触、足首でつないだ下腿）、Phase 3 の面接触（平らな面・丸い面）を実装。足首の止まり（[ADR-0019](docs/decisions/0019-ankle-plantarflexion-stop.md)、独立検証は未了）も加えた。モデルの版 `0.5.0`（[ADR-0008](docs/decisions/0008-model-version.md)。V1 の後に $\kappa$ を文献値へ、A1 で空力係数を $(Re, S)$ の表へ置き換え、Phase 2 で有限時間の接触と脚のモデル、Phase 3 で面接触を加えた。Lab の既定は面接触・平らな面 ＋ 脚、[ADR-0015](docs/decisions/0015-lab-default-after-area-contact.md)） |
 | KickDynamics Lab（`apps/web/`） | キック入力（操作モード W・E・Q、回転ギズモ・移動ハンドル）・3D 表示・軌道の再生（接触中のスロー再生）・接触の時間グラフ・面接触の選択と接触域の表示・測定値と接触の診断・パラメータの確からしさの表示・結果の JSON 出力を実装。静的ビルドで配信できる。対象ブラウザはデスクトップの Chrome の最新版だけ（OQ-20） |
 | 数理・実装検証（VER） | Phase 1〜3 の項目はすべて自動テストで合格（[Phase 1 検証レポート](docs/reports/phase1-verification-report.md)、06 §4.6〜§4.8）。許容誤差は、厳密な判定を除いて仮置き（OQ-13） |
 | 独立検証（IV） | IV-01〜IV-05、IV-07（空力）、IV-08・IV-09（Phase 2）、IV-10・IV-11（Phase 3）の照合と差異の解決が終わった。IV-06 は実施していない |
@@ -99,6 +99,7 @@ KickDynamics は、キックの物理現象を解明・再現することを目�
 - [ADR-0013 Lab の既定の接触モデル（Phase 2 の締め）とモデルの版 0.3.0](docs/decisions/0013-lab-default-contact-model.md) — Accepted
 - [ADR-0014 面接触のモデル（Phase 3）](docs/decisions/0014-area-contact.md) — Accepted
 - [ADR-0015 面接触を加えた後の Lab の既定の接触モデルとモデルの版 0.4.0](docs/decisions/0015-lab-default-after-area-contact.md) — Accepted
+- [ADR-0019 足首の底屈の端に「止まり」を入れる](docs/decisions/0019-ankle-plantarflexion-stop.md) — Accepted
 
 初期の合意事項は [soccer_kick_simulator_docs_prompt.md](soccer_kick_simulator_docs_prompt.md)（引き継ぎプロンプト）に記録されています。以後の正本は上表の各文書です。
 

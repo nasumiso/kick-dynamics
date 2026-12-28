@@ -33,9 +33,9 @@ describe('hit pad and launch direction (AC-U09)', () => {
   });
 
   it('launches close to the aim elevation from the center', () => {
-    // Lab の既定の設定では、狙いより 1.2〜1.3° 低く出る（2026-12-28 の計算。原因は調べていない）。2° は回帰の検出のための仮置きで、物理の許容誤差ではない。
+    // Lab の既定の設定では、狙いより約 2.0° 低く出る（足首の伸ばし具合 42°、2026-12-28 の計算。60° だった間は 1.2〜1.3°）。2.5° は回帰の検出のための仮置きで、物理の許容誤差ではない。
     for (const theta of [0, 10, 30, 60]) {
-      expect(Math.abs(launch(kickAt(0, 0, degToRad(theta))).elevation - degToRad(theta))).toBeLessThan(degToRad(2));
+      expect(Math.abs(launch(kickAt(0, 0, degToRad(theta))).elevation - degToRad(theta))).toBeLessThan(degToRad(2.5));
     }
   });
 

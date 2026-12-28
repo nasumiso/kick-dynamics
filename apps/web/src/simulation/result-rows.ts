@@ -196,10 +196,15 @@ export function contactRows(contact: ContactResult, warnings: readonly KickWarni
     rows.push(
       row('shankVelocity', '接触の終わりの下腿の重心速度', `${formatNumber(msToKmh(norm(shankV)), 1)} km/h`, `${vector(shankV, 3)} m/s`),
       row('maxAnkleRotation', '足首の回転のずれの最大 |θ_e|', `${formatNumber(radToDeg(leg.maxAnkleRotation), 1)}°`, `${formatNumber(leg.maxAnkleRotation, 4)} rad`),
+      ...(leg.maxStopRotation === null ? [] : [
+        row('maxStopRotation', '足首の止まりを超えた角度の最大（0 なら止まりに届いていない、05 §6.15.9）',
+          `${formatNumber(radToDeg(leg.maxStopRotation), 2)}°`, `${formatNumber(leg.maxStopRotation, 5)} rad`),
+      ]),
       row('ankleRotationAfter', '接触の終わりの足首の回転のずれ θ_e（下腿の物体座標）',
         `${formatNumber(radToDeg(norm(leg.ankleRotationAfter)), 1)}°`, `${vector(leg.ankleRotationAfter, 4)} rad`),
       row('maxJointGap', '足首（膝を動かすときは膝を含む）の食い違いの最大（拘束の誤差、05 §6.15.7）', `${formatNumber(leg.maxJointGap * 1000, 3)} mm`, `${leg.maxJointGap.toExponential(3)} m`),
       joules('ankleSpringEnergy', '終わりの足首の回転のばねのエネルギー', leg.energy.ankleSpringEnergy),
+      ...(leg.maxStopRotation === null ? [] : [joules('ankleStopEnergy', '終わりの足首の止まりのばねのエネルギー', leg.energy.ankleStopEnergy)]),
       joules('jointSpringEnergy', '終わりの足首・膝の並進のばねのエネルギー', leg.energy.jointSpringEnergy),
       joules('ankleDampingWork', '足首の回転の減衰の仕事', leg.energy.ankleDampingWork),
       joules('jointDampingWork', '足首・膝の並進の減衰の仕事', leg.energy.jointDampingWork),

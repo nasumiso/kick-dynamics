@@ -107,7 +107,11 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
     source: 'L-12 の男性。ρ_y は読み取りが一致、ρ_x・ρ_z は Codex の読み取りだけ。軸との対応は仮定（05 §6.15.2・§10.2）',
   },
   ankleInFoot: { id: 'P-38', symbol: 'r_AJ', unit: 'm', value: [-0.08, 0, 0.04], confidence: 'provisional', source: '出典なし（05 §10.2）' },
-  anklePlantarflexion: { id: 'P-39', symbol: 'θ_p', unit: 'rad', value: Math.PI / 3, confidence: 'provisional', source: '出典なし。インステップキックで足を伸ばした姿勢の目安（05 §10.2）' },
+  anklePlantarflexion: {
+    id: 'P-39', symbol: 'θ_p', unit: 'rad', value: (42 * Math.PI) / 180, confidence: 'literature',
+    source: 'L-28 の当たる瞬間の底屈 42°（男子大学サッカー選手 11 名の平均）（05 §10.2、spec 009）',
+    applicability: '足を直方体で表すので、測定の角度との対応は近似。キック入力の「足首の伸ばし具合」で変えられる',
+  },
   ankleRotationalStiffness: {
     id: 'P-40', symbol: 'k_θ', unit: 'N·m/rad', value: 200, confidence: 'provisional',
     source: '出典なし。L-01 の底屈の角変位には合わせない（05 §10.2）',
@@ -118,6 +122,15 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
   jointPenaltyDamping: { id: 'P-43', symbol: 'c_J', unit: 'N·s/m', value: 2e4, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
   jointGapThreshold: { id: 'P-44', symbol: 'ε_J', unit: 'm', value: 1e-3, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
   footSurfaceRadius: { id: 'P-45', symbol: 'R_f', unit: 'm', value: 0.3, confidence: 'provisional', source: '出典なし（05 §10.2）。VAL で 0.2〜1.0 m を振って記録する' },
+  // 足首の止まり（05 §6.15.9）だけで使う
+  ankleStopAngle: {
+    id: 'P-60', symbol: 'θ_max', unit: 'rad', value: 0.96, confidence: 'literature',
+    source: 'L-28 の受け身の底屈の可動域 55°（男子大学サッカー選手 11 名の平均）（05 §10.2、spec 009）', applicability: '足を直方体で表すので、測定の角度との対応は近似',
+  },
+  ankleStopStiffness: {
+    id: 'P-61', symbol: 'k_stop', unit: 'N·m/rad', value: 3000, confidence: 'provisional',
+    source: '出典なし（測定値は見つからなかった）。1000〜10000 の感度を記録する（05 §10.2、spec 009）',
+  },
 };
 
 /** 表示用のパラメータの意味（05 §10.2 の「意味」列）。 */
@@ -133,4 +146,5 @@ export const PARAMETER_MEANINGS: Record<ParameterId, string> = {
   'P-34': '下腿の質量', 'P-35': '下腿の長さ', 'P-36': '下腿の重心の位置', 'P-37': '下腿の回転半径の比', 'P-38': '足首の点（足の物体座標）',
   'P-39': '既定の姿勢の底屈の角度', 'P-40': '足首の回転のばね', 'P-41': '足首の回転の減衰', 'P-42': '足首・膝の並進のペナルティのばね',
   'P-43': '足首・膝の並進のペナルティの減衰', 'P-44': '足首の食い違いの警告の閾値', 'P-45': '足の面の曲率半径',
+  'P-60': '足首の止まりの角度（底屈）', 'P-61': '足首の止まりのばね',
 };

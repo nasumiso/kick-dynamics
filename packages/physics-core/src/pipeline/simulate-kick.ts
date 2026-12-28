@@ -32,7 +32,8 @@ import { ACCEPTED_RANGES, describeRange, inRange, type AcceptedRange } from './r
 // 省略したとき（瞬間衝突）の結果は 0.2.0 と同じ。
 // 0.4.0（P3-D2、2026-12-28、ADR-0015）：面接触（05 §6.16、contactModel 'area'・footSurface）を加えた。'area' を渡すと 0.3.0 と結果が変わる。
 // 'impulse'・'compliant' の結果は 0.3.0 と同じ。
-export const MODEL_VERSION = '0.4.0';
+// 0.5.0（spec 009、ADR-0019）：足首の止まり（05 §6.15.9、ankleStop）を加えた。ankleStop: true を渡すと 0.4.0 と結果が変わる。省略したときの結果は 0.4.0 と同じ。
+export const MODEL_VERSION = '0.5.0';
 
 /** 回転減衰のモデルの選択（05 §7.5）。'linear' は P-14、'torque-coefficient' は P-22 の定数を使う。 */
 export type SpinDecaySelection = 'none' | 'linear' | 'torque-coefficient';
@@ -65,6 +66,8 @@ export interface SimulationSettings {
   readonly contactMaxTime?: number;
   /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant'・'area' と有限質量の足のときだけ */
   readonly legModel?: LegModelSelection;
+  /** 足首の止まり（05 §6.15.9、P-60・P-61）を入れるか（省略時は false）。true は脚のモデルを使うときだけ */
+  readonly ankleStop?: boolean;
   /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere' は 'area' のときだけ（R_f は P-45） */
   readonly footSurface?: FootSurface;
 }
@@ -131,6 +134,7 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
         p.shankMass, p.shankLength, p.shankCenterOfMassRatio, p.shankGyrationRatios, p.ankleInFoot, p.anklePlantarflexion,
         p.ankleRotationalStiffness, p.ankleRotationalDamping, p.jointPenaltyStiffness, p.jointPenaltyDamping, p.jointGapThreshold,
       ]),
+    ...(settings.ankleStop === true ? [p.ankleStopAngle, p.ankleStopStiffness] : []),
     ...(settings.footSurface === 'sphere' ? [p.footSurfaceRadius] : []),
     p.friction, p.gravity, p.timeStep, p.wind,
     p.rollReferenceThreshold,
@@ -254,6 +258,12 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
       { name: 'joint gap threshold ε_J', value: v(p.jointGapThreshold), range: r.jointGapThreshold, code: 'invalid-parameter', id: 'P-44' },
     );
   }
+  if (settings.ankleStop === true) {
+    checks.push(
+      { name: 'ankle stop angle θ_max', value: v(p.ankleStopAngle), range: r.ankleStopAngle, code: 'invalid-parameter', id: 'P-60' },
+      { name: 'ankle stop stiffness k_stop', value: v(p.ankleStopStiffness), range: r.ankleStopStiffness, code: 'invalid-parameter', id: 'P-61' },
+    );
+  }
   const f = settings.forces;
   if (usesAero(settings)) {
     checks.push({ name: 'air density ρ', value: v(p.airDensity), range: r.airDensity, code: 'invalid-parameter', id: 'P-10' });
@@ -301,6 +311,7 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
   if (legModelOf(settings) !== 'none' && (contactModelOf(settings) === 'impulse' || input.footModel !== 'finite-mass')) {
     return fail('invalid-setting', `the leg model '${legModelOf(settings)}' requires contactModel 'compliant' or 'area' and the finite-mass foot`);
   }
+  if (settings.ankleStop === true && legModelOf(settings) === 'none') return fail('invalid-setting', 'the ankle stop requires a leg model (05 §6.15.9)');
   // 足の面の形は面接触だけで選ぶ（04 §6）。'sphere' は 'area' のときだけ
   const surface = settings.footSurface ?? 'flat';
   if (surface !== 'flat' && surface !== 'sphere') return fail('invalid-setting', `unknown foot surface '${String(surface)}'`);
@@ -372,7 +383,7 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
       regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
       gravity: settings.forces.gravity ? gravity : 0,
       maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
-      ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
+      ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings), settings.ankleStop === true) }),
     };
     const solved = contactModel === 'area'
       ? solveAreaContact(setup.value, { ...contactParams, surface, ...(sphere ? { footSurfaceRadius: v(p.footSurfaceRadius) } : {}) }, input.footModel)
@@ -440,7 +451,7 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
 }
 
 /** 脚のモデルの係数（05 §6.15.2、P-34〜P-44）。下腿の慣性は m_S l_S² diag(ρ²)。 */
-function legParameters(p: ParameterSet, selection: LegModelSelection): LegParameters {
+function legParameters(p: ParameterSet, selection: LegModelSelection, ankleStop: boolean): LegParameters {
   const mass = v(p.shankMass);
   const length = v(p.shankLength);
   const [rx, ry, rz] = v(p.shankGyrationRatios);
@@ -458,6 +469,7 @@ function legParameters(p: ParameterSet, selection: LegModelSelection): LegParame
     jointDamping: v(p.jointPenaltyDamping),
     gapThreshold: v(p.jointGapThreshold),
     knee: selection === 'driven-knee' ? 'driven' : 'free',
+    ...(ankleStop ? { plantarflexionStop: { angle: v(p.ankleStopAngle), stiffness: v(p.ankleStopStiffness) } } : {}),
   };
 }
 

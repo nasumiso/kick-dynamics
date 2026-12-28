@@ -16,6 +16,8 @@ export interface KickFormValues {
   readonly footModel: FootModel;
   /** 足首の固さ k_θ N·m/rad */
   readonly ankleStiffness: number;
+  /** 足首の伸ばし具合（底屈の角度 θ_p）° */
+  readonly anklePlantarflexionDeg: number;
 }
 
 export function toFormValues(state: KickState): KickFormValues {
@@ -31,6 +33,7 @@ export function toFormValues(state: KickState): KickFormValues {
     ],
     footModel: state.footModel,
     ankleStiffness: state.ankleStiffness,
+    anklePlantarflexionDeg: radToDeg(state.anklePlantarflexion),
   };
 }
 
@@ -48,5 +51,6 @@ export function applyFormValues(state: KickState, values: KickFormValues): KickS
     ],
     footModel: values.footModel,
     ankleStiffness: values.ankleStiffness,
+    anklePlantarflexion: degToRad(values.anklePlantarflexionDeg),
   };
 }

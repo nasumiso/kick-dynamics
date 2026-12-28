@@ -101,6 +101,16 @@ export interface LegParameters {
   readonly gapThreshold: number;
   /** 膝：自由（既定）か、膝の点を一定の速度で動かす（比較用） */
   readonly knee: 'free' | 'driven';
+  /** 足首の止まり（05 §6.15.9）。省略すると入れない */
+  readonly plantarflexionStop?: PlantarflexionStop;
+}
+
+/** 底屈の端で足首を止める片側のばね（05 §6.15.9、P-60・P-61）。 */
+export interface PlantarflexionStop {
+  /** θ_max rad（P-60）。θ_p（P-39）以上 */
+  readonly angle: number;
+  /** k_stop N·m/rad（P-61） */
+  readonly stiffness: number;
 }
 
 /** 接触の終わりの理由（05 §6.14.5）。 */
@@ -222,6 +232,8 @@ export interface LegContactResult {
   readonly maxJointGap: number;
   /** |θ_e| の最大値 rad（サンプルの最大値） */
   readonly maxAnkleRotation: number;
+  /** 足首の止まりを超えた角度 η の最大値 rad（サンプルの最大値、05 §6.15.9）。届かなければ 0、止まりを入れなければ null */
+  readonly maxStopRotation: number | null;
   /** 終わりの θ_e rad（下腿の物体座標。y_s 成分が底屈・背屈の向き） */
   readonly ankleRotationAfter: Vec3;
   /** エネルギーの収支の脚の項 J（05 §6.15.7）。運動エネルギーと重力の仕事は ContactEnergyBalance に下腿を含める */
@@ -231,6 +243,8 @@ export interface LegContactResult {
 export interface LegEnergyBalance {
   /** 終わりの足首の回転のばねのエネルギー ½k_θ|θ_e|² */
   readonly ankleSpringEnergy: number;
+  /** 終わりの足首の止まりのばねのエネルギー ½k_stop η²（05 §6.15.9。止まりを入れなければ 0） */
+  readonly ankleStopEnergy: number;
   /** 終わりの足首（と膝）の並進のばねのエネルギー ½k_J|g|² */
   readonly jointSpringEnergy: number;
   /** ∫ c_θ |ω_A − ω_S|² dt。非負 */
@@ -353,10 +367,12 @@ interface LegEvaluation {
   readonly gap: number;
   /** 足に働く F_J（下腿には −F_J） */
   readonly ankleForce: Vec3;
-  /** 足に働く τ_J（下腿には −τ_J） */
+  /** 足に働く τ_J ＋ 止まりの τ_stop（下腿には符号が逆） */
   readonly ankleTorque: Vec3;
   /** θ_e（下腿の物体座標） */
   readonly rotation: Vec3;
+  /** η：足首の止まりを超えた角度 rad（05 §6.15.9） */
+  readonly stopRotation: number;
   /** 下腿の膝の点と、下腿に働く F_K（膝が自由なら 0） */
   readonly kneeOnShank: Vec3;
   readonly kneeForce: Vec3;
@@ -365,6 +381,7 @@ interface LegEvaluation {
   readonly jointDampingPower: number;
   readonly kneeDrivePower: number;
   readonly ankleSpringEnergy: number;
+  readonly ankleStopEnergy: number;
   readonly jointSpringEnergy: number;
 }
 
@@ -492,7 +509,20 @@ function rotationVector(q: Quat): Vec3 {
   return scale(v, (2 * Math.atan2(sinHalf, w)) / sinHalf);
 }
 
-/** 足首・膝の力（05 §6.15.4）。 */
+/** ϑ がこの値より小さいとき、b を級数で求める（打ち切りの誤差は ϑ⁴/30240、10⁻¹³ 以下）。 */
+const SMALL_ROTATION = 1e-2;
+
+/** 回転ベクトルの y 成分の勾配 g（05 §6.15.9）：dθ_y/dt = g · ω（どちらも下腿の物体座標、ω は相対の角速度）。 */
+function rotationYGradient(rotation: Vec3): Vec3 {
+  const angle = length(rotation);
+  const half = angle / 2;
+  // b = (1 − (ϑ/2)cot(ϑ/2))/ϑ²。小さい角度では桁落ちするので級数 1/12 ＋ ϑ²/720
+  const b = angle < SMALL_ROTATION ? 1 / 12 + (angle * angle) / 720 : (1 - half / Math.tan(half)) / (angle * angle);
+  const c = cross(rotation, UNIT_Y);
+  return addScaled(addScaled(UNIT_Y, c, 0.5), cross(rotation, c), b);
+}
+
+/** 足首・膝の力（05 §6.15.4）と、足首の止まり（05 §6.15.9）。 */
 function evaluateLeg(leg: LegModel, foot: RigidBodyState, legState: LegState): LegEvaluation {
   const p = leg.params;
   const shank = legState.shank;
@@ -506,7 +536,15 @@ function evaluateLeg(leg: LegModel, foot: RigidBodyState, legState: LegState): L
   // θ_e：q_e = q_rel q_rel,0⁻¹、q_rel = q_S⁻¹ q_A（下腿の物体座標）。トルクは ½k_θ|θ_e|² の勾配（05 §6.15.4）
   const rotation = rotationVector(quatMultiply(quatMultiply(conjugate(qS), qA), leg.restRelativeInverse));
   const relativeAngularVelocity = sub(foot.angularVelocity, shank.angularVelocity);
-  const ankleTorque = add(scale(rotate(qS, rotation), -p.rotationalStiffness), scale(relativeAngularVelocity, -p.rotationalDamping));
+  let ankleTorque = add(scale(rotate(qS, rotation), -p.rotationalStiffness), scale(relativeAngularVelocity, -p.rotationalDamping));
+  // 足首の止まり：θ_max を超えた底屈 η だけに働く片側のばね。トルクは ½k_stop η² の勾配（05 §6.15.9）
+  const stop = p.plantarflexionStop;
+  const stopRotation = stop === undefined ? 0 : Math.max(0, p.plantarflexion + rotation[1] - stop.angle);
+  let ankleStopEnergy = 0;
+  if (stop !== undefined && stopRotation > 0) {
+    ankleTorque = addScaled(ankleTorque, rotate(qS, rotationYGradient(rotation)), -stop.stiffness * stopRotation);
+    ankleStopEnergy = 0.5 * stop.stiffness * stopRotation * stopRotation;
+  }
   const kneeOnShank = add(shank.position, rotate(qS, leg.kneeInShank));
   let kneeForce: Vec3 = ZERO;
   let kneeGapLength = 0;
@@ -525,11 +563,12 @@ function evaluateLeg(leg: LegModel, foot: RigidBodyState, legState: LegState): L
   }
   const gapLength = length(gap);
   return {
-    ankleOnFoot, ankleOnShank, gap: gapLength, ankleForce, ankleTorque, rotation, kneeOnShank, kneeForce, kneeGap: kneeGapLength,
+    ankleOnFoot, ankleOnShank, gap: gapLength, ankleForce, ankleTorque, rotation, stopRotation, kneeOnShank, kneeForce, kneeGap: kneeGapLength,
     ankleDampingPower: p.rotationalDamping * dot(relativeAngularVelocity, relativeAngularVelocity),
     jointDampingPower: p.jointDamping * dot(gapRate, gapRate) + kneeDampingPower,
     kneeDrivePower,
     ankleSpringEnergy: 0.5 * p.rotationalStiffness * dot(rotation, rotation),
+    ankleStopEnergy,
     jointSpringEnergy: 0.5 * p.jointStiffness * gapLength * gapLength + kneeSpring,
   };
 }
@@ -738,6 +777,13 @@ function validateLeg(leg: LegParameters): SimResult<void> {
   for (const [name, value, accept] of checks) {
     if (!(Number.isFinite(value) && accept(value))) return fail('invalid-parameter', `${name} is out of range (${value})`);
   }
+  const stop = leg.plantarflexionStop;
+  if (stop !== undefined) {
+    if (!(Number.isFinite(stop.angle) && leg.plantarflexion <= stop.angle)) {
+      return fail('invalid-parameter', `ankle stop angle θ_max (P-60) must be finite and at least θ_p (P-39) (θ_max = ${stop.angle}, θ_p = ${leg.plantarflexion})`);
+    }
+    if (!(Number.isFinite(stop.stiffness) && stop.stiffness >= 0)) return fail('invalid-parameter', `ankle stop stiffness k_stop (P-61) is out of range (${stop.stiffness})`);
+  }
   if (!isSymmetricPositiveDefinite(shank.inertiaBody)) return fail('invalid-parameter', 'shank inertia must be a finite symmetric positive-definite matrix');
   return ok(undefined);
 }
@@ -826,15 +872,24 @@ function kineticForBalance(model: Model, s: State): number | null {
   return kineticEnergy(ballProps, s.ball) + kineticEnergy(footProps, s.foot) + shankEnergy;
 }
 
+/** 既定の姿勢の下腿の位置（重心）と姿勢（05 §6.15.3）。接触の計算の初期状態と、蹴る前の表示に使う。 */
+export function initialShankPose(
+  foot: Pick<RigidBodyState, 'position' | 'orientation'>,
+  leg: Pick<LegParameters, 'ankleInFoot' | 'plantarflexion'> & { readonly shank: Pick<ShankParams, 'length' | 'centerOfMassFromKnee'> },
+): Pick<RigidBodyState, 'position' | 'orientation'> {
+  const qA = normalizeQuat(foot.orientation);
+  const orientation = normalizeQuat(quatMultiply(qA, fromAxisAngle(UNIT_Y, -leg.plantarflexion)));
+  const ankleInShank: Vec3 = [0, 0, -(1 - leg.shank.centerOfMassFromKnee) * leg.shank.length];
+  const ankle = add(foot.position, rotate(qA, leg.ankleInFoot));
+  return { position: sub(ankle, rotate(orientation, ankleInShank)), orientation };
+}
+
 /** 下腿の初期状態（05 §6.15.3）：既定の姿勢で、足と一緒に剛体として動く。 */
 function initialLeg(leg: LegParameters, foot: RigidBodyState): { model: LegModel; state: LegState } {
-  const qA = normalizeQuat(foot.orientation);
-  const qS = normalizeQuat(quatMultiply(qA, fromAxisAngle(UNIT_Y, -leg.plantarflexion)));
+  const { position, orientation: qS } = initialShankPose(foot, leg);
   const { length: l, centerOfMassFromKnee: lambda } = leg.shank;
   const ankleInShank: Vec3 = [0, 0, -(1 - lambda) * l];
   const kneeInShank: Vec3 = [0, 0, lambda * l];
-  const ankle = add(foot.position, rotate(qA, leg.ankleInFoot));
-  const position = sub(ankle, rotate(qS, ankleInShank));
   const angularVelocity = foot.angularVelocity;
   const linearVelocity = add(foot.linearVelocity, cross(foot.angularVelocity, sub(position, foot.position)));
   const shank: RigidBodyState = { position, orientation: qS, linearVelocity, angularVelocity };
@@ -883,7 +938,7 @@ function checkStable(model: Model, s: State, c: ContactEvaluation, kineticBefore
   let supplied = s.gravityWork;
   if (model.leg !== null && s.leg !== null) {
     const l = evaluateLeg(model.leg, s.foot, s.leg);
-    stored += l.ankleSpringEnergy + l.jointSpringEnergy;
+    stored += l.ankleSpringEnergy + l.ankleStopEnergy + l.jointSpringEnergy;
     supplied += s.leg.kneeDriveWork;
   }
   const energyIncrease = kinetic + stored - kineticBefore - supplied;
@@ -990,13 +1045,14 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
   let peak = { force: initial.normalForce, time: 0 };
   let deepest = { approach: initial.approach, time: 0 };
   let minVerticalForce = initial.force[1];
-  const legStats = { maxGap: 0, maxRotation: 0 };
+  const legStats = { maxGap: 0, maxRotation: 0, maxStopRotation: 0 };
   const sampleLeg = (s: State): LegEvaluation | null => {
     if (model.leg === null || s.leg === null) return null;
     const l = evaluateLeg(model.leg, s.foot, s.leg);
     history.pushLeg(s.leg, l);
     legStats.maxGap = Math.max(legStats.maxGap, l.gap, l.kneeGap);
     legStats.maxRotation = Math.max(legStats.maxRotation, length(l.rotation));
+    legStats.maxStopRotation = Math.max(legStats.maxStopRotation, l.stopRotation);
     return l;
   };
   sampleLeg(state);
@@ -1074,7 +1130,7 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
 function finish(
   model: Model, end: State, endEval: ContactEvaluation, endTime: number, kineticBefore: number | null, approachSpeed: number,
   peak: { force: number; time: number }, deepest: { approach: number; time: number }, minVerticalForce: number, history: HistoryBuilder,
-  endLeg: LegEvaluation | null, legStats: { maxGap: number; maxRotation: number },
+  endLeg: LegEvaluation | null, legStats: { maxGap: number; maxRotation: number; maxStopRotation: number },
   areaStats: { maxRadius: number; maxRadiusTime: number; maxOverhang: number },
 ): ContactResult {
   const kineticAfter = kineticForBalance(model, end);
@@ -1098,9 +1154,11 @@ function finish(
       shankAfter: end.leg.shank,
       maxJointGap: legStats.maxGap,
       maxAnkleRotation: legStats.maxRotation,
+      maxStopRotation: model.leg.params.plantarflexionStop === undefined ? null : legStats.maxStopRotation,
       ankleRotationAfter: endLeg.rotation,
       energy: {
         ankleSpringEnergy: endLeg.ankleSpringEnergy,
+        ankleStopEnergy: endLeg.ankleStopEnergy,
         jointSpringEnergy: endLeg.jointSpringEnergy,
         ankleDampingWork: end.leg.ankleDampingWork,
         jointDampingWork: end.leg.jointDampingWork,

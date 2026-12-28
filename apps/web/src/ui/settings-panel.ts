@@ -11,15 +11,16 @@ export { LAB_CONTACT_MAX_TIME };
 /**
  * 接触モデル・脚のモデル・足の面の形の選択を設定に反映する。瞬間衝突では T_c と脚のモデルを設定から除く（既定の設定・JSON を変えない）。
  * 足の面の形は面接触のときだけ設定に入れる（それ以外との組み合わせは Core が受け付けない、04 §6）。
+ * 足首の止まり（05 §6.15.9）は脚のモデルがあるときだけ設定に入れる。
  */
 export function withContactModel(
-  settings: SimulationSettings, contactModel: ContactModel, legModel: LegModelSelection, footSurface: FootSurface = 'flat',
+  settings: SimulationSettings, contactModel: ContactModel, legModel: LegModelSelection, footSurface: FootSurface = 'flat', ankleStop = false,
 ): SimulationSettings {
-  const { contactModel: _c, contactMaxTime: _t, legModel: _l, footSurface: _s, ...rest } = settings;
+  const { contactModel: _c, contactMaxTime: _t, legModel: _l, footSurface: _s, ankleStop: _a, ...rest } = settings;
   if (contactModel === 'impulse') return rest;
   return {
     ...rest, contactModel, contactMaxTime: settings.contactMaxTime ?? LAB_CONTACT_MAX_TIME,
-    ...(legModel === 'none' ? {} : { legModel }),
+    ...(legModel === 'none' ? {} : { legModel, ...(ankleStop ? { ankleStop } : {}) }),
     ...(contactModel === 'area' ? { footSurface } : {}),
   };
 }
@@ -65,20 +66,24 @@ export function createSettingsPanel(
   sphere.disabled = radius === null;
   const surface = element('select', { 'data-testid': 'foot-surface' }, element('option', { value: 'flat' }, '平らな面'), sphere);
   surface.value = initial.footSurface ?? 'flat';
+  const stop = element('input', { type: 'checkbox', 'data-testid': 'ankle-stop' });
+  stop.checked = initial.ankleStop ?? false;
   const updateAvailability = (): void => {
     leg.disabled = contact.value === 'impulse';
+    stop.disabled = leg.disabled || leg.value === 'none';
     surface.disabled = contact.value !== 'area';
   };
   const applyContact = (): void => {
+    if (contact.value === 'impulse') leg.value = 'none';
     updateAvailability();
-    if (leg.disabled) leg.value = 'none';
-    settings = withContactModel(settings, contact.value as ContactModel, leg.value as LegModelSelection, surface.value as FootSurface);
+    settings = withContactModel(settings, contact.value as ContactModel, leg.value as LegModelSelection, surface.value as FootSurface, stop.checked);
     onChange(settings);
   };
   updateAvailability();
   contact.addEventListener('change', applyContact);
   leg.addEventListener('change', applyContact);
   surface.addEventListener('change', applyContact);
+  stop.addEventListener('change', applyContact);
   return section('計算の設定',
     element('p', { class: 'hint' }, '力項を個別に ON/OFF できます（重力は常に ON）。すべて OFF のとき、軌道は真空中の放物運動になります。変更は次のキックから反映されます。'),
     checkbox('抗力', 'force-drag', initial.forces.drag, (on) => update({ drag: on })),
@@ -87,6 +92,7 @@ export function createSettingsPanel(
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '接触モデル'), contact),
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '足の面の形'), surface),
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '脚のモデル'), leg),
+    element('label', { class: 'check-row' }, stop, ' 足首の止まり（伸ばしきると急に固くなる。比べるために外せる、05 §6.15.9）'),
     element('p', { class: 'hint' }, `有限時間の点接触と面接触は、接触力を時間で積分し、接触時間・力・接近量の時間履歴を出します（接触の最大時間 ${LAB_CONTACT_MAX_TIME * 1000} ms、仮置き）。反発係数 e（P-07）は使わず、減衰から決まる実効の反発係数 e* を出力します。脚のモデルは、この 2 つと有限質量の足のときだけ使えます。既定は面接触（平らな面）＋脚（膝は自由）です（Phase 3 の締めで決定、P3-D2）。有限時間の点接触（Phase 2 の既定）と瞬間衝突（Phase 1）は比べるために選べます。`),
     element('p', { class: 'hint' }, '面接触は、ボールが足の面に沿ってつぶれた円（接触域）に内圧が一様に働くとみなし、接触域の大きさも出します。接触域は足の幅からはみ出すことが多く、力は足の面を切らずに計算して警告を付けます。丸い面は半径 P-45 の球面の一部で、接触点 d と φ は足の向きを決め、接触位置 (s_x, s_y) をずらすとボールに当たる点と打ち出しの向きも変わります（05 §6.16.3）。'),
   );
