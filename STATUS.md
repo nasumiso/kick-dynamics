@@ -5,7 +5,7 @@
 
 ## 現在地
 
-**いま：Phase 3（面接触・足形状）の締め**（[spec 007](specs/007-area-contact/spec.md)、[tasks](specs/007-area-contact/tasks.md)、[Phase 3 検証レポート](docs/reports/p3-validation-report.md)）。平らな面・丸い面の面接触の実装、独立検証の照合、文献との比較、Lab での選択と表示まで終わった。Lab の既定は面接触・平らな面 ＋ 脚にした（[ADR-0015](docs/decisions/0015-lab-default-after-area-contact.md)）。残りは画面の目視と完了の確認（P3-D1・P3-D3、人間）。足の部位の選択（3c）は保留。Phase 2 は完了（2026-12-12、[spec 005](specs/005-finite-contact/spec.md)、[tasks](specs/005-finite-contact/tasks.md)、[Phase 2a](docs/reports/p2a-validation-report.md)・[Phase 2b 検証レポート](docs/reports/p2b-validation-report.md)）
+**いま：Phase 3（面接触・足形状）が完了（2026-12-28）。次に着手する作業は未決定**（[spec 007](specs/007-area-contact/spec.md)、[tasks](specs/007-area-contact/tasks.md)、[Phase 3 検証レポート](docs/reports/p3-validation-report.md)）。平らな面・丸い面の面接触の実装、独立検証の照合、文献との比較、Lab での選択と表示まで終わった。Lab の既定は面接触・平らな面 ＋ 脚にした（[ADR-0015](docs/decisions/0015-lab-default-after-area-contact.md)）。足の部位の選択（3c）は、形と当て方のデータが見つからないため保留のまま。Phase 2 は完了（2026-12-12、[spec 005](specs/005-finite-contact/spec.md)、[tasks](specs/005-finite-contact/tasks.md)、[Phase 2a](docs/reports/p2a-validation-report.md)・[Phase 2b 検証レポート](docs/reports/p2b-validation-report.md)）
 
 | 段階 | 状態 | 完了日 | タスク進捗 |
 |---|---|---|---|
@@ -15,21 +15,17 @@
 | [U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ）](specs/006-tool-modes/tasks.md) | 完了 | 2026-12-12 | 4/4（残 0） |
 | [A1　空力の更新](specs/004-aero-update/tasks.md) | 完了 | 2026-11-25 | 9/9（残 0） |
 | [Phase 2　点接触のばね・脚のモデル](specs/005-finite-contact/tasks.md) | 完了 | 2026-12-12 | 16/16（残 0） |
-| [Phase 3　面接触・足形状](specs/007-area-contact/tasks.md) | 進行中（完了の確認待ち） | — | 12/14（残 2） |
+| [Phase 3　面接触・足形状](specs/007-area-contact/tasks.md) | 完了 | 2026-12-28 | 14/14（残 0） |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
 ## 残タスク（進行中）
 
-| ID | 概要 | 経過 | 担当 | 依存 | 残り・申し送り |
-|---|---|---|---|---|---|
-| P3-D1 | Lab：面接触・足の形の選択、接触域の表示 | 進行中（2026-12-28） | Claude Code（AC-P3-06 の目視は人間） | — | 残り: 人間の目視（AC-P3-06） |
-| P3-D3 | 文書の更新と完了の確認 | 進行中（2026-12-28） | Claude Code（Phase 3 の完了の確認は人間） | P3-D2 | 残り: 人間による完了・成熟度（PM-3 とするか）の確認 |
+- 未完了のタスクはありません。
 
 ## 判断待ち
 
-- **P3-D1 Lab：面接触・足の形の選択、接触域の表示**：担当: Claude Code（AC-P3-06 の目視は人間） / 残り: 人間の目視（AC-P3-06）
-- **P3-D3 文書の更新と完了の確認**：担当: Claude Code（Phase 3 の完了の確認は人間） / 残り: 人間による完了・成熟度（PM-3 とするか）の確認
+- 該当なし。
 
 ## 時期の約束・進行中のメモ
 
