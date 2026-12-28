@@ -118,6 +118,16 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
   jointPenaltyDamping: { id: 'P-43', symbol: 'c_J', unit: 'N·s/m', value: 2e4, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
   jointGapThreshold: { id: 'P-44', symbol: 'ε_J', unit: 'm', value: 1e-3, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
   footSurfaceRadius: { id: 'P-45', symbol: 'R_f', unit: 'm', value: 0.3, confidence: 'provisional', source: '出典なし（05 §10.2）。VAL で 0.2〜1.0 m を振って記録する' },
+  footShapeVertices: {
+    id: 'P-46', symbol: 'Q_i', unit: 'm',
+    value: [[-0.025, 0.017, 0.022], [-0.011, 0.031, -0.017], [-0.011, -0.032, -0.017], [0.096, 0.028, 0.022], [0.096, -0.032, 0.022]],
+    confidence: 'provisional', source: '公開の足のスキャン 50 件に合わせた値（05 §10.2、docs/research/foot-shape-and-ball-stiffness.md §2.4）',
+  },
+  footShapeRounding: { id: 'P-47', symbol: 'r_0', unit: 'm', value: 0.016, confidence: 'provisional', source: '同じスキャンから。12〜20 mm の間は決め手がない（05 §10.2）' },
+  bootThickness: { id: 'P-48', symbol: 't_s', unit: 'm', value: 0.002, confidence: 'provisional', source: '3 足の甲の厚み 1.75〜2.59 mm から（L-25、05 §10.2）' },
+  overlapAzimuths: { id: 'P-51', symbol: 'N_ψ', unit: '—', value: 32, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）` },
+  footPartAngles: { id: 'P-52', symbol: 'β_0', unit: 'rad', value: { instep: 0, inside: (80 * Math.PI) / 180, outside: (-60 * Math.PI) / 180 }, confidence: 'provisional', source: 'スキャンの測定に使った向き（05 §6.17.5）' },
+  footShapeTimeStep: { id: 'P-53', symbol: 'Δt_c（足の形）', unit: 's', value: 2e-5, confidence: 'provisional', source: `${NUMERICAL}（05 §6.17.7）` },
 };
 
 /** 表示用のパラメータの意味（05 §10.2 の「意味」列）。 */
@@ -133,4 +143,6 @@ export const PARAMETER_MEANINGS: Record<ParameterId, string> = {
   'P-34': '下腿の質量', 'P-35': '下腿の長さ', 'P-36': '下腿の重心の位置', 'P-37': '下腿の回転半径の比', 'P-38': '足首の点（足の物体座標）',
   'P-39': '既定の姿勢の底屈の角度', 'P-40': '足首の回転のばね', 'P-41': '足首の回転の減衰', 'P-42': '足首・膝の並進のペナルティのばね',
   'P-43': '足首・膝の並進のペナルティの減衰', 'P-44': '足首の食い違いの警告の閾値', 'P-45': '足の面の曲率半径',
+  'P-46': '足の形の頂点', 'P-47': '足の形の丸み', 'P-48': 'スパイクの甲の厚み', 'P-51': '足の形との重なりの積分の分割数',
+  'P-52': '足の部位の角度', 'P-53': '足の形での接触の時間刻み',
 };

@@ -32,6 +32,7 @@ export function formatParameterValue(entry: ParameterEntry<unknown>): string {
     return candidateRange ? `${formatScalar(value)}（範囲 ${formatScalar(candidateRange.min)}–${formatScalar(candidateRange.max)}）` : formatScalar(value);
   }
   if (Array.isArray(value)) {
+    if (value.every((x) => Array.isArray(x))) return value.map((p: readonly number[]) => `(${p.map(formatScalar).join(', ')})`).join(' ');
     const offDiagonalZero = value.length === 9 && [1, 2, 3, 5, 6, 7].every((i) => value[i] === 0);
     if (offDiagonalZero) return `diag(${[value[0], value[4], value[8]].map((x) => formatScalar(x as number)).join(', ')})`;
     return `(${value.map((x) => formatScalar(x as number)).join(', ')})`;
@@ -46,6 +47,9 @@ export function formatParameterValue(entry: ParameterEntry<unknown>): string {
     const re = table.reynolds;
     const s = table.spin;
     return `(Re, S) の表 ${re.length} × ${s.length}（Re ${formatScalar(re[0]!)}–${formatScalar(re[re.length - 1]!)}、S ${formatScalar(s[0]!)}–${formatScalar(s[s.length - 1]!)}、値 ${formatScalar(Math.min(...all))}–${formatScalar(Math.max(...all))}）`;
+  }
+  if (typeof value === 'object' && value !== null && 'instep' in value && 'inside' in value && 'outside' in value) {
+    return `甲 ${formatScalar(value.instep as number)}、内側 ${formatScalar(value.inside as number)}、外側 ${formatScalar(value.outside as number)}`;
   }
   if (typeof value === 'object' && value !== null && 'rest' in value && 'stopSpeed' in value && 'stopSpin' in value) {
     return `${formatScalar(value.rest as number)}、${formatScalar(value.stopSpeed as number)}、${formatScalar(value.stopSpin as number)}`;

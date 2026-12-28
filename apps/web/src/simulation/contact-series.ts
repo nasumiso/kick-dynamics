@@ -38,7 +38,7 @@ export function chartIndices(h: ContactHistory, maxPoints = MAX_CHART_POINTS): n
   const leg = h.leg;
   if (leg) keep.add(argmax(n, (i) => magnitude(leg.ankleForce, i)));
   const area = h.area;
-  if (area) keep.add(argmax(n, (i) => area.contactRadius[i]!));
+  if (area) keep.add(argmax(n, (i) => area.projectedArea[i]!));
   return [...keep].sort((a, b) => a - b);
 }
 
@@ -81,12 +81,12 @@ export function approachChart(h: ContactHistory, indices = chartIndices(h)): Cha
 
 /** 接触域の半径 a のグラフ（面接触だけ、05 §6.16.7）。面接触でなければ null。単位 mm。 */
 export function contactRadiusChart(h: ContactHistory, indices = chartIndices(h)): ChartData | null {
-  const area = h.area;
-  if (!area) return null;
+  const radius = h.area?.contactRadius;
+  if (!radius) return null;
   return {
     key: 'contact-radius', title: '接触域の半径 a（足の面を切らない円）', unit: 'mm',
     time: indices.map((i) => h.time[i]! * 1000),
-    series: [{ key: 'contactRadius', label: '接触域の半径 a', values: indices.map((i) => area.contactRadius[i]! * 1000) }],
+    series: [{ key: 'contactRadius', label: '接触域の半径 a', values: indices.map((i) => radius[i]! * 1000) }],
   };
 }
 

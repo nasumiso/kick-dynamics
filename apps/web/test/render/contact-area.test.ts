@@ -16,13 +16,13 @@ function contact(model: 'compliant' | 'area') {
 describe('contact area view (P3-D1)', () => {
   it('uses the contact point, the normal and the radius of the history, and interpolates between samples', () => {
     const { history: h, area } = contact('area');
-    const i = h.area!.contactRadius.indexOf(area!.maxContactRadius);
+    const i = h.area!.contactRadius!.indexOf(area!.maxContactRadius!);
     const sample = contactAreaAt(h, h.time[i]!)!;
-    expect(sample.radius).toBe(area!.maxContactRadius);
+    expect(sample.radius).toBe(area!.maxContactRadius!);
     sample.center.toArray().forEach((x, k) => expect(x).toBe(h.contactPoint[3 * i + k]));
     sample.normal.toArray().forEach((x, k) => expect(x).toBeCloseTo(h.area!.normal[3 * i + k]!, 12));
     const middle = contactAreaAt(h, (h.time[10]! + h.time[11]!) / 2)!;
-    expect(middle.radius).toBeCloseTo((h.area!.contactRadius[10]! + h.area!.contactRadius[11]!) / 2, 12);
+    expect(middle.radius).toBeCloseTo((h.area!.contactRadius![10]! + h.area!.contactRadius![11]!) / 2, 12);
   });
 
   it('has nothing to draw for the point contact', () => {

@@ -68,12 +68,19 @@ const phase1Table: ParameterSet = {
   jointPenaltyDamping: undetermined('P-43', 'c_J', 'N·s/m', '05 §6.15'),
   jointGapThreshold: undetermined('P-44', 'ε_J', 'm', '05 §6.15'),
   footSurfaceRadius: undetermined('P-45', 'R_f', 'm', '05 §6.16'),
+  footShapeVertices: undetermined('P-46', 'Q_i', 'm', '05 §6.17'),
+  footShapeRounding: undetermined('P-47', 'r_0', 'm', '05 §6.17'),
+  bootThickness: undetermined('P-48', 't_s', 'm', '05 §6.17'),
+  overlapAzimuths: undetermined('P-51', 'N_ψ', '—', '05 §6.17'),
+  footPartAngles: undetermined('P-52', 'β_0', 'rad', '05 §6.17'),
+  footShapeTimeStep: undetermined('P-53', 'Δt_c', 's', '05 §6.17'),
 };
 
 describe('ParameterSet', () => {
   it('covers every parameter ID of 05 §10.2 exactly once', () => {
     const ids = Object.values(phase1Table).map((entry) => entry.id).sort();
-    const expected = Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`);
+    // P-49・P-50（空気の圧縮、05 §6.17.4）は FB-C1、P-60・P-61（足首の止まり、05 §6.15.9）は spec 009 の実装で加える
+    const expected = Array.from({ length: 53 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`).filter((id) => id !== 'P-49' && id !== 'P-50');
     expect(ids).toEqual(expected);
   });
 

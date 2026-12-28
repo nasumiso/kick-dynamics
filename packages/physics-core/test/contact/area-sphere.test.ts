@@ -76,7 +76,7 @@ describe('VER-P01 geometry (sphere)', () => {
         const h = history.approach[i]!;
         expectClose(h, R + rf - d, { relative: 0, absolute: 1e-14 });
         const x0 = (d * d + R * R - rf * rf) / (2 * d);
-        const a = history.area!.contactRadius[i]!;
+        const a = history.area!.contactRadius![i]!;
         expectClose(a * a, R * R - x0 * x0, { relative: 1e-9, absolute: 1e-15 });
         // 作用点 p は交わりの円の中心 x_B − x_0 e
         const e = vecAt(history.area!.normal, i);
@@ -397,15 +397,15 @@ describe('VER-P14 (c)(d)(e) errors and warnings (sphere, IV-11-C の D02)', () =
     let overhang = 0;
     for (let i = 0; i < history.time.length; i++) {
       const local = rotate(conjugate(quatAt(history.footOrientation, i)), sub(vecAt(history.contactPoint, i), vecAt(history.footPosition, i)));
-      const a = history.area!.contactRadius[i]!;
+      const a = history.area!.contactRadius![i]!;
       overhang = Math.max(overhang, Math.abs(local[0]) + a - lx / 2, Math.abs(local[1]) + a - ly / 2);
     }
     expect(r.warnings).toContain('contact-area-exceeds-face');
-    expectClose(r.area!.maxFaceOverhang, overhang, { relative: 1e-12, absolute: 1e-15 });
+    expectClose(r.area!.maxFaceOverhang!, overhang, { relative: 1e-12, absolute: 1e-15 });
     // 浅い接触では警告なし・はみ出し 0
     const shallow = solve(headOnSetup(0.5), params(), 'kinematic-wall');
     expect(shallow.warnings).not.toContain('contact-area-exceeds-face');
-    expect(shallow.area!.maxFaceOverhang).toBe(0);
+    expect(shallow.area!.maxFaceOverhang!).toBe(0);
   });
 });
 

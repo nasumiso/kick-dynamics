@@ -1,8 +1,8 @@
 # ADR-0018: 実測にもとづく足の形と空気の圧縮
 
-- Status: Proposed（2026-12-28。方針は人間が承認済み（spec 008 §7）。式と値は独立検証の前）
+- Status: Proposed（2026-12-28。方針は人間が承認済み（spec 008 §7）。足の形は実装済み、式と値は照合の前）
 - Date: 2026-12-28
-- 関連：[spec 008](../../specs/008-foot-shape-ball-stiffness/spec.md)、[05](../05-physics-model.md) §6.17・§10.2（P-46〜P-51）、[06](../06-validation.md) §4.9、[ADR-0014](0014-area-contact.md)、OQ-26、[調査メモ](../research/foot-shape-and-ball-stiffness.md)
+- 関連：[spec 008](../../specs/008-foot-shape-ball-stiffness/spec.md)、[05](../05-physics-model.md) §6.17・§10.2（P-46〜P-53）、[06](../06-validation.md) §4.9、[ADR-0014](0014-area-contact.md)、OQ-26、[調査メモ](../research/foot-shape-and-ball-stiffness.md)
 
 ## Context
 

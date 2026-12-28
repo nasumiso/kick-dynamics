@@ -125,9 +125,9 @@ describe('finite-time contact diagnostics rows (P2-D1)', () => {
       expect(area.surface).toBe(surface);
       const rows = byKey(contactRows(contact, outcome.result.warnings));
       expect(rows.get('footSurface')!.display).toContain(surface === 'flat' ? '平らな面' : '0.30 m');
-      expect(rows.get('maxContactRadius')!.display.startsWith(`${(area.maxContactRadius * 1000).toFixed(1)} mm`)).toBe(true);
-      expect(rows.get('maxContactArea')!.si).toBe(`${(Math.PI * area.maxContactRadius ** 2).toFixed(5)} m²`);
-      expect(rows.get('maxFaceOverhang')!.display).toBe(`${(area.maxFaceOverhang * 1000).toFixed(1)} mm`);
+      expect(rows.get('maxContactRadius')!.display.startsWith(`${(area.maxContactRadius! * 1000).toFixed(1)} mm`)).toBe(true);
+      expect(rows.get('maxContactArea')!.si).toBe(`${(Math.PI * area.maxContactRadius! ** 2).toFixed(5)} m²`);
+      expect(rows.get('maxFaceOverhang')!.display).toBe(`${(area.maxFaceOverhang! * 1000).toFixed(1)} mm`);
       expect(rows.get('maxFaceOverhang')!.label).toContain('面を切らずに');
       expect(rows.get('warnings')!.display).toContain(WARNING_LABELS['contact-area-exceeds-face']);
     }

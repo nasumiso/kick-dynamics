@@ -25,7 +25,8 @@ export type ParameterId =
   | 'P-17' | 'P-18' | 'P-19' | 'P-20' | 'P-21' | 'P-22' | 'P-23' | 'P-24'
   | 'P-25' | 'P-26' | 'P-27' | 'P-28' | 'P-29'
   | 'P-30' | 'P-31' | 'P-32' | 'P-33'
-  | 'P-34' | 'P-35' | 'P-36' | 'P-37' | 'P-38' | 'P-39' | 'P-40' | 'P-41' | 'P-42' | 'P-43' | 'P-44' | 'P-45';
+  | 'P-34' | 'P-35' | 'P-36' | 'P-37' | 'P-38' | 'P-39' | 'P-40' | 'P-41' | 'P-42' | 'P-43' | 'P-44' | 'P-45'
+  | 'P-46' | 'P-47' | 'P-48' | 'P-51' | 'P-52' | 'P-53';
 
 export interface ParameterEntry<T> {
   readonly id: ParameterId;
@@ -52,6 +53,13 @@ export interface RestThresholds {
   readonly stopSpeed: number;
   /** ω_stop rad/s */
   readonly stopSpin: number;
+}
+
+/** 部位の角度 β_0 rad（P-52、05 §6.17.5）。+z_b（甲）から +y_b（内側）へ。 */
+export interface FootPartAngles {
+  readonly instep: number;
+  readonly inside: number;
+  readonly outside: number;
 }
 
 /** 05 §10.2 のパラメータ一覧。キーは用途、id は表の ID。 */
@@ -103,4 +111,11 @@ export interface ParameterSet {
   readonly jointPenaltyDamping: ParameterEntry<number>; // P-43
   readonly jointGapThreshold: ParameterEntry<number>; // P-44
   readonly footSurfaceRadius: ParameterEntry<number>; // P-45（面接触の足の面 'sphere' の R_f、05 §6.16）
+  // 実測にもとづく足の形（面接触の足の面 'foot'、05 §6.17）だけで使う
+  readonly footShapeVertices: ParameterEntry<readonly Vec3[]>; // P-46
+  readonly footShapeRounding: ParameterEntry<number>; // P-47
+  readonly bootThickness: ParameterEntry<number>; // P-48
+  readonly overlapAzimuths: ParameterEntry<number>; // P-51
+  readonly footPartAngles: ParameterEntry<FootPartAngles>; // P-52
+  readonly footShapeTimeStep: ParameterEntry<number>; // P-53（P-33 の代わりに使う Δt_c）
 }

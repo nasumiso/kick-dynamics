@@ -1,6 +1,6 @@
 # 008 足の形とボールの硬さ タスク
 
-> 状態：FB-A 完了（2026-12-28）。次は FB-B1 の独立導出。受入条件は [spec.md](spec.md) §8。
+> 状態：FB-B2 まで完了（2026-12-28）。次は FB-B3 の照合。受入条件は [spec.md](spec.md) §8。
 > 使い方は [001 の tasks.md](../001-kick-prototype/tasks.md) の「使い方」と同じ。
 
 ## FB-A 着手前の決定と仕様
@@ -27,13 +27,15 @@
 
 ## FB-B 足の形（8a）
 
-### [ ] FB-B1 独立導出（IV-12-D。IV-13-D もまとめて依頼する）
+### [x] FB-B1 独立導出（IV-12-D。IV-13-D もまとめて依頼する）
 - 担当：Codex（依頼文は人間が Codex のクラウドタスクに貼り付ける）
 - 出力：`verification/independent/IV-12/derivation.md`、`verification/independent/IV-13/derivation.md`
+- 結果（2026-12-28）：PR #52。Codex が挙げた仕様の不足・疑義の要約だけを人間から受け取り、05 §6.17 に反映した（導出の内容は読んでいない）。寸法の測り直しは P-46・P-47 と接触面積を完全には再現せず、差の大きさは未確認（調査メモ §2.5）。
 
-### [ ] FB-B2 実装と VER-Q（8a）
+### [x] FB-B2 実装と VER-Q（8a）
 - 担当：Claude Code
 - 依存：FB-B1
+- 結果（2026-12-28）：`footSurface: 'foot'` と部位の入力を Core に加えた（`contact/foot-shape.ts`、04 §6）。許容誤差（06 §4.9）、入力の範囲（05 §10.3）、刻みと分割数（P-51・P-53）を決めた（仮置き）。既存のモデルの結果は変わらない。Lab ではまだ選べない。`contact-off-face` はテストで起こせていない。
 
 ### [ ] FB-B3 照合（IV-12-C）と差異の解決
 - 担当：Codex、Claude Code

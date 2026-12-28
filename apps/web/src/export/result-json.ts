@@ -4,6 +4,7 @@
 // 版 2（P2-D1、04 §6、ADR-0006）：接触モデル contactModel と、有限時間の接触の結果 contact（時間履歴を含む）を加えた。
 // 瞬間衝突では contact が null、有限時間の接触では impact が null。
 // 版 3（P3-D1、04 §6、ADR-0006）：contactModel の値 'area' と、面接触の結果 contact.area・時間履歴 contact.history.area を加えた。
+// 版 4（FB-B2、04 §6、ADR-0006）：面接触の履歴に projectedArea・overlapVolume、結果に最大の射影面積などを加えた。足の形（'foot'）では contactRadius が null。
 import type {
   AreaHistory, ContactHistory, ContactModel, ContactResult, FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult,
   KickWarning, LegHistory, ParameterSet, SimulationSettings,
@@ -11,10 +12,10 @@ import type {
 
 /** 出力の形式の名前と版（暫定）。形式を変えたら版を上げる。 */
 export const RESULT_SCHEMA = 'kickdynamics-result';
-export const RESULT_SCHEMA_VERSION = 3;
+export const RESULT_SCHEMA_VERSION = 4;
 
 /** 型付き配列の列を数値の配列にした形（JSON の中の時間履歴）。 */
-type NumberColumns<T> = { readonly [K in keyof T]: T[K] extends Float64Array ? number[] : never };
+type NumberColumns<T> = { readonly [K in keyof T]: T[K] extends Float64Array ? number[] : T[K] extends Float64Array | null ? number[] | null : never };
 
 /** 脚の時間履歴（LegHistory の各列を数値の配列にしたもの）。 */
 export type LegHistoryJson = NumberColumns<LegHistory>;
