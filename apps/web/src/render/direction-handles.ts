@@ -4,14 +4,14 @@
 // - 円を掴んでドラッグすると、マウスの動きのうち掴んだ点での円の接線方向（画面上）の成分だけ回る（斜めから見ても値が飛ばない）。
 // - 矢印の先端の球を掴むと、先端がマウスに付いてくるように ψ・θ を同時に変える。
 // 求めた向きは onDrag で知らせ、範囲の制限（打点の上限）は呼び出し側で contact-frame の関数を使って行う。
-// 円は、回すとその位置へ来る向きが範囲外の部分を灰色で描く。掴んだ・指している円は黄色にする。
+// 仰角の円は、回すとその位置へ来る向きが範囲外の部分を灰色で描く。方位の円に範囲外はない（接触点も一緒に回る）。掴んだ・指している円は黄色にする。
 // 2026-12-08 の改訂（spec 003 §4）：
 // - 照準線：接触点から足の移動方向へ、ボールを貫いて長く伸ばした線。どちらのリングを回しても、この線が左右・上下に振れる。
 //   足の移動方向であって、ボールの飛ぶ向きではない（AGENTS.md のルール 3。打点がずれると飛ぶ向きは変わる）。
 // - 回した角度の扇形：リングを掴んでいる間、掴んだときの角度から今の角度までをリングの面に塗る（3D ツールの回転ギズモと同じ）。
 import type { Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
-import { withinHitLimit, type ElevationRange } from '../kick/contact-frame';
+import type { ElevationRange } from '../kick/contact-frame';
 import { anglesToDirection, type DirectionAngles } from '../units/direction';
 import { ARROW_LENGTH, OVERLAY_RENDER_ORDER } from './velocity-arrow';
 
@@ -22,10 +22,10 @@ function wrapToPi(x: number): number {
 export type HandleKind = 'tip' | 'azimuth' | 'elevation';
 
 export interface HandleState {
-  /** 接触点（ワールド座標 m）= 回転の中心 */
+  /** 接触点（ワールド座標 m）= リングの中心 */
   readonly contact: Vec3;
-  /** 接触点の向き d（範囲の描き分けに使う） */
-  readonly d: Vec3;
+  /** 打点を保って向きを変えたときの接触点（ワールド座標 m）。先端のドラッグの微分に使う */
+  readonly contactAt: (angles: DirectionAngles) => Vec3;
   readonly angles: DirectionAngles;
 }
 
@@ -185,8 +185,8 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     lastY: number;
   } | null = null;
 
-  /** 円の頂点を塗る。angleOf(局所の xz 面の角 φ) が、その位置へ回したときの向き（範囲外なら灰色）。 */
-  const paint = (mesh: THREE.Mesh, color: THREE.Color, angleOf: ((phi: number) => DirectionAngles | null) | null): void => {
+  /** 円の頂点を塗る。inRange(局所の xz 面の角 φ) が false の部分（その位置へ回した向きが範囲外）は灰色。 */
+  const paint = (mesh: THREE.Mesh, color: THREE.Color, inRange: ((phi: number) => boolean) | null): void => {
     const position = mesh.geometry.attributes.position!;
     let colors = mesh.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     if (!colors) {
@@ -195,11 +195,7 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     }
     const c = new THREE.Color();
     for (let i = 0; i < position.count; i++) {
-      if (!angleOf || !state) c.copy(color);
-      else {
-        const angles = angleOf(Math.atan2(position.getZ(i), position.getX(i)));
-        c.copy(angles && withinHitLimit(state.d, anglesToDirection(angles)) ? color : OUT_OF_RANGE_COLOR);
-      }
+      c.copy(!inRange || inRange(Math.atan2(position.getZ(i), position.getX(i))) ? color : OUT_OF_RANGE_COLOR);
       colors.setXYZ(i, c.r, c.g, c.b);
     }
     colors.needsUpdate = true;
@@ -208,13 +204,11 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   const repaint = (): void => {
     if (!state) return;
     const active = drag?.kind ?? hovered;
-    const { angles } = state;
-    // 水平の円の位置 φ（局所の xz 面、+x から +z）へ回すと ψ = φ。
-    paint(azimuthMesh, active === 'azimuth' ? ACTIVE_COLOR : AZIMUTH_COLOR,
-      active === 'azimuth' ? null : (phi) => ({ azimuth: phi, elevation: angles.elevation }));
+    // 向きを変えると接触点も一緒に回り、打点は変わらない（spec 003 §3）。範囲外があるのは θ の範囲だけで、水平の円にはない。
+    paint(azimuthMesh, active === 'azimuth' ? ACTIVE_COLOR : AZIMUTH_COLOR, null);
     // 鉛直の円の位置 φ（局所の x = 水平の向き h から z = 上 へ）へ回すと θ = φ。θ の範囲外と背面（|φ| > 90°）は灰色。
     paint(elevationMesh, active === 'elevation' ? ACTIVE_COLOR : ELEVATION_COLOR,
-      active === 'elevation' ? null : (phi) => (phi >= elevationRange.min && phi <= elevationRange.max ? { azimuth: angles.azimuth, elevation: phi } : null));
+      active === 'elevation' ? null : (phi) => phi >= elevationRange.min && phi <= elevationRange.max);
     (tipMesh.material as THREE.MeshBasicMaterial).color.copy(active === 'tip' ? ACTIVE_COLOR : TIP_COLOR);
     // ドラッグ中は、掴んでいないリングを薄くする（方位を回すと仰角のリングは軸ごと回るため）。
     const opacity = (kind: HandleKind): number => (drag && drag.kind !== kind ? 0.2 : 0.9);
@@ -348,11 +342,12 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
       event.stopImmediatePropagation();
       if (drag.kind === 'tip') {
         // 先端：今の向きでの画面上の微分を使い、前回からのマウスの動きを角度の変化に直す。
-        const { angles, contact } = state;
-        const c = new THREE.Vector3(contact[0], contact[1], contact[2]);
+        // 向きを変えると接触点も一緒に回るので、根元の動きも含めて微分する。
+        const { angles, contactAt } = state;
         const tipAt = (a: DirectionAngles): THREE.Vector3 => {
+          const c = contactAt(a);
           const f = anglesToDirection(a);
-          return c.clone().add(new THREE.Vector3(f[0], f[1], f[2]).multiplyScalar(ARROW_LENGTH));
+          return new THREE.Vector3(c[0] + ARROW_LENGTH * f[0], c[1] + ARROW_LENGTH * f[1], c[2] + ARROW_LENGTH * f[2]);
         };
         const e = 1e-3;
         const p0 = toScreen(tipAt(angles));
@@ -370,8 +365,8 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
       }
       // 円：掴んだときからのマウスの動きの、接線方向の成分だけ回す（掴んだときの向きからの累計）。
       const angle = ringDragAngle([event.clientX - drag.startX, event.clientY - drag.startY], drag.tangent, RING_PX);
-      // 方位の累積角は ±π の手前で止める。範囲の制限は今の向きから短い向きに回すので、累積が π を超えると
-      // 回る向きが逆になり、範囲の端から反対側の端へ跳ぶため（Codex のレビュー、PR #32）。
+      // 方位の累積角は ±π の手前で止める。向きの変更は今の向きから短い向きに回すので、累積が π を超えると
+      // 扇形の向きが逆になるため（Codex のレビュー、PR #32）。
       const azimuthAngle = Math.max(-MAX_AZIMUTH_DRAG, Math.min(MAX_AZIMUTH_DRAG, angle));
       onDrag(drag.kind === 'azimuth'
         ? { azimuth: drag.start.azimuth + azimuthAngle, elevation: state.angles.elevation }

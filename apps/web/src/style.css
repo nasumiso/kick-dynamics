@@ -287,6 +287,7 @@ table.results td.si {
 }
 
 .pad-readout {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -294,6 +295,12 @@ table.results td.si {
 .hit-axis {
   stroke: #6b7580;
   stroke-width: 0.8;
+}
+
+.hit-outside {
+  fill: none;
+  stroke: #3c444d;
+  stroke-opacity: 0.6;
 }
 
 .hit-center {
@@ -332,12 +339,6 @@ table.results td.si {
   }
 }
 
-
-.hit-dot.hidden-side {
-  fill: none;
-  stroke: #ff3b30;
-  stroke-width: 3;
-}
 
 /* 空力係数の (Re, S) の表（05 §10.4） */
 .coefficient-table {

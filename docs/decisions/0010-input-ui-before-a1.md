@@ -1,6 +1,6 @@
 # ADR-0010: A1 の前にキック入力 UI を改善する（U1）
 
-- Status: Accepted
+- Status: Accepted（決定 2 の「足の移動方向を変えても接触点を動かさない」、決定 3 の打点パッドの視点、決定 4 の「方向の操作は範囲の端で止める」は、[ADR-0016](0016-hit-pad-from-kick-direction.md) で置き換えた）
 - Date: 2026-11-21
 - 関連：[03-roadmap.md](../03-roadmap.md) §3・§6、[specs/003-input-ui/spec.md](../../specs/003-input-ui/spec.md)、[R-13 の調査メモ](../research/r13-golf-game-shot-ui.md)、[ADR-0009](0009-plan-after-v1.md)、OQ-03
 
