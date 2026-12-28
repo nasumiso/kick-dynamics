@@ -67,11 +67,12 @@ export interface ResultFile {
   };
 }
 
-/** 型付き配列の列をすべて数値の配列にする（列の名前は変えない）。 */
+/** 型付き配列の列をすべて数値の配列にする（列の名前は変えない）。その計算にない列（null）は null のまま残す。 */
 function columns<T extends object>(source: T): NumberColumns<T> {
-  const out: Record<string, number[]> = {};
+  const out: Record<string, number[] | null> = {};
   for (const [key, value] of Object.entries(source)) {
     if (value instanceof Float64Array) out[key] = Array.from(value);
+    else if (value === null) out[key] = null;
   }
   return out as NumberColumns<T>;
 }

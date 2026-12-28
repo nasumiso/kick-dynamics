@@ -111,6 +111,25 @@ describe('result file (AC-14)', () => {
     expect(Object.keys(file.result.contact!.history.area!).sort()).toEqual(Object.keys(history.area!).sort());
   });
 
+  it('writes the columns that do not exist for the measured foot shape as null, and reruns to the same contact (schema version 4)', () => {
+    const settings: SimulationSettings = { ...withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'none'), footSurface: 'foot' };
+    const base = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, IMPULSE_SIMULATION_SETTINGS);
+    if (!base.ok) throw new Error(base.reason);
+    // Lab ではまだ部位を選べないので（FB-D1）、Core を直接呼ぶ
+    const outcome = simulateKick({ ...base.result.input, footPart: { side: 'instep', along: 0, around: 0 } }, DEFAULT_PARAMETER_SET, settings);
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    const file = JSON.parse(toResultJson(outcome.value, new Date(0))) as ResultFile;
+    const area = outcome.value.contact!.history.area!;
+    const json = file.result.contact!.history.area!;
+    expect(Object.keys(json).sort()).toEqual(Object.keys(area).sort());
+    expect(json.contactRadius).toBeNull();
+    expect(json.projectedArea).toEqual(Array.from(area.projectedArea));
+    expect(file.result.contact!.area!.maxContactRadius).toBeNull();
+    const rerun = simulateKick(file.input, file.parameters, file.settings);
+    if (!rerun.ok) throw new Error(rerun.error.message);
+    expect(rerun.value.contact).toEqual(outcome.value.contact);
+  });
+
   it('names the file after the export time', () => {
     expect(resultFileName(new Date(2026, 9, 20, 4, 35, 12))).toBe('kick-20261020-043512.json');
   });
