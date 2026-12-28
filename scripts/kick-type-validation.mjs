@@ -3,10 +3,11 @@
 // 使い方：node scripts/kick-type-validation.mjs [節の番号 ...]（省略時はすべて）
 // - 依存を追加しないため、scripts/phase3-validation.mjs と同じ方法（Node の型の除去と registerHooks）で Lab と Core の .ts を読み込む。
 // - パラメータは Lab の既定（05 §10.2 の写し）のまま変えない。接触のモデルは Lab の既定に頼らず、3 つを明示して計算する。
-// - 文献の値は research §2.6 の L-19 の記録の写し。平均値だけなので、合否は付けない（TOL-D は未決定、06 §3）。
-// - L-19 の回転の符号は仮定で、鉛直軸を +y（上から見て反時計回りが正）、左右軸を +z（バックスピンが正）とみなす（原典で未確認）。
-// - 打ち出しの水平の向きがほぼ +x になるように、法線は鉛直面の中（d_z = 0）に置き、足の速度の方位角 ψ を振る。
-//   鉛直軸まわりの対称性から、打点の左右のずれと ψ は、差（攻撃角の水平成分）だけが独立な入力になる。
+// - 文献の値は原典の Table 1 の種別平均（2026-12-28 に照合）。平均値だけなので、合否は付けない（TOL-D は未決定、06 §3）。
+// - 座標：原典の X（右）・Y（前）・Z（上）は、本モデルの +z・+x・+y。回転は AVA（鉛直軸、反時計回りが正）が +y、
+//   ALA（左右軸、バックスピンが正）が +z。足の速度の方位角 ψ は右向きが正、仰角 θ は上向きが正。
+// - 打点は原典の初接触の値を入れる。スイング角は衝突中の平均で、衝突直前の速度の向きではない（節 3 では比べる相手、
+//   節 4 では仮の入力としてだけ使う）。
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -38,12 +39,15 @@ const f = (x, n = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -n ? 0 
 const signed = (x, n = 2) => (x > 0 && f(x, n) !== f(0, n) ? `+${f(x, n)}` : f(x, n));
 const norm = (v) => Math.hypot(v[0], v[1], v[2]);
 
-/** L-19 の Table 1 の種別平均（research §2.6 の写し）。spinY：鉛直軸、spinZ：左右軸（rps）。 */
+/** L-19 の Table 1 の種別平均。spinY：AVA、spinZ：ALA（rps）。pob：ボール側の打点 [左右, 前後, 上下]（mm）。swing：スイング角 [水平, 矢状]（°）。 */
 const KICKS = [
-  { name: 'ストレート', footSpeed: 19.6, ballSpeed: 25.8, ratio: 1.32, spinY: -0.3, spinZ: 2.1 },
-  { name: 'カーブ', footSpeed: 19.1, ballSpeed: 24.9, ratio: 1.31, spinY: 5.2, spinZ: -1.8 },
-  { name: '無回転', footSpeed: 18.2, ballSpeed: 24.8, ratio: 1.38, spinY: -0.04, spinZ: 0.7 },
+  { name: 'ストレート', footSpeed: 19.6, ballSpeed: 25.8, ratio: 1.32, spinY: -0.3, spinZ: 2.1, pob: [1.5, -107.7, -20.0], swing: [-0.3, 0.0] },
+  { name: 'カーブ', footSpeed: 19.1, ballSpeed: 24.9, ratio: 1.31, spinY: 5.2, spinZ: -1.8, pob: [-3.8, -105.3, -29.4], swing: [21.3, 16.0] },
+  { name: '無回転', footSpeed: 18.2, ballSpeed: 24.8, ratio: 1.38, spinY: -0.04, spinZ: 0.7, pob: [5.9, -105.1, -28.9], swing: [2.0, 5.5] },
 ];
+/** 原典の打点から接触方向 d（ボール中心 → 接触点）。平均の成分から作るので、長さは Core で 1 に正規化される。 */
+const directionOf = ({ pob: [x, y, z] }) => [y, z, x];
+const BEHIND = [-1, 0, 0];
 
 const CONTACT = { ...IMPULSE_SIMULATION_SETTINGS, contactMaxTime: 0.05, legModel: 'free-knee' };
 const MODELS = [
@@ -52,11 +56,10 @@ const MODELS = [
   ['面・球面', { ...CONTACT, contactModel: 'area', footSurface: 'sphere' }],
 ];
 
-/** ψ：足の速度の方位角（+z が正）、theta：仰角、phi：足の回転角（°）。height：打点のボール中心からの高さ（m）。 */
-function kick(settings, { footSpeed, psi, theta, height, phi = -90 }) {
-  const y = height / R;
+/** d：接触方向。psi・theta：足の速度の方位角（右が正）・仰角、phi：足の回転角（°）。 */
+function kick(settings, { footSpeed, direction, psi, theta, phi = -90 }) {
   const state = {
-    ...K0, footSpeed, contactDirection: [-Math.sqrt(1 - y * y), y, 0],
+    ...K0, footSpeed, contactDirection: direction,
     footAzimuth: rad(psi), footElevation: rad(theta), footRoll: rad(phi),
   };
   const r = simulateKick(toKickInput(state), P, settings);
@@ -70,79 +73,82 @@ function kick(settings, { footSpeed, psi, theta, height, phi = -90 }) {
   return {
     speed: norm(v), ratio: norm(v) / footSpeed, spinX: rps(w[0]), spinY: rps(w[1]), spinZ: rps(w[2]),
     azimuth: toDeg(Math.atan2(v[2], v[0])), elevation: toDeg(Math.asin(v[1] / norm(v))),
-    frictionRatio: frictionImpulse / norm(c.impulse), warnings: r.value.warnings.map((x) => x.code),
+    frictionRatio: frictionImpulse / norm(c.impulse), duration: c.duration * 1e3, warnings: r.value.warnings.map((x) => x.code),
   };
 }
 
-/** 回転の 2 成分が目標になる (ψ, 打点の高さ) を、差分のヤコビ行列を使うニュートン法で求める。 */
-function matchSpin(settings, target, fixed) {
+/** 回転の 2 成分が文献の平均になる足の速度の向き (ψ, θ) を、差分のヤコビ行列を使うニュートン法で求める。 */
+function matchSpin(settings, target, phi) {
   let psi = 0;
-  let height = 0;
+  let theta = 10;
+  const at = (p, t) => kick(settings, { footSpeed: target.footSpeed, direction: directionOf(target), psi: p, theta: t, phi });
+  const clamp = (x) => Math.max(-10, Math.min(10, x));
   for (let i = 0; i < 20; i++) {
-    const at = (p, h) => kick(settings, { ...fixed, footSpeed: target.footSpeed, psi: p, height: h });
-    const o = at(psi, height);
+    const o = at(psi, theta);
     const ey = o.spinY - target.spinY;
     const ez = o.spinZ - target.spinZ;
-    if (Math.hypot(ey, ez) < 1e-3) return { ...o, psi, height };
-    const dp = 0.1;
-    const dh = 1e-4;
-    const a = at(psi + dp, height);
-    const b = at(psi, height + dh);
-    const m = [(a.spinY - o.spinY) / dp, (b.spinY - o.spinY) / dh, (a.spinZ - o.spinZ) / dp, (b.spinZ - o.spinZ) / dh];
+    if (Math.hypot(ey, ez) < 1e-3) return { ...o, psi, theta };
+    const h = 0.1;
+    const a = at(psi + h, theta);
+    const b = at(psi, theta + h);
+    const m = [(a.spinY - o.spinY) / h, (b.spinY - o.spinY) / h, (a.spinZ - o.spinZ) / h, (b.spinZ - o.spinZ) / h];
     const det = m[0] * m[3] - m[1] * m[2];
-    const stepPsi = (m[3] * ey - m[1] * ez) / det;
-    const stepHeight = (m[0] * ez - m[2] * ey) / det;
-    psi -= Math.max(-10, Math.min(10, stepPsi));
-    height -= Math.max(-0.02, Math.min(0.02, stepHeight));
-    if (!(Math.abs(psi) < 60 && Math.abs(height) < 0.08)) return null;
+    psi -= clamp((m[3] * ey - m[1] * ez) / det);
+    theta -= clamp((m[0] * ez - m[2] * ey) / det);
+    if (!(Math.abs(psi) < 60 && Math.abs(theta) < 60)) return null;
   }
   return null;
 }
 
 const allWarnings = new Set();
-function matchedRow(label, settings, target, fixed) {
-  const o = matchSpin(settings, target, fixed);
-  if (o === null) { console.log(`| ${label} | 解なし（探索範囲の外） |||||||||`); return; }
-  for (const w of o.warnings) allWarnings.add(w);
-  console.log(`| ${label} | ${signed(o.psi, 1)} | ${signed(o.height * 100, 1)} | ${signed(o.spinY)} | ${signed(o.spinZ)} | ${f(o.speed, 1)} | ${signed(o.speed - target.ballSpeed, 1)} | ${f(o.ratio)} | ${signed(100 * (o.ratio / target.ratio - 1), 0)} | ${f(o.elevation, 1)} | ${f(o.frictionRatio)} |`);
+const note = (o) => { for (const w of o.warnings) allWarnings.add(w); return o; };
+const MATCHED = '必要な ψ °（スイング角・水平） | 必要な θ °（スイング角・矢状） | 球速 m/s（差） | 球速 / 足速（比の差 %） | 打ち出しの仰角 ° | 摩擦の力積 / 全力積 | 接触時間 ms |';
+const MATCHED_RULE = '---|---|---|---|---|---|---|';
+function matchedRow(label, settings, k, phi) {
+  const o = matchSpin(settings, k, phi);
+  if (o === null) { console.log(`| ${label} | 解なし（探索範囲の外） |||||||`); return; }
+  note(o);
+  console.log(`| ${label} | ${signed(o.psi, 1)}（${signed(k.swing[0], 1)}） | ${signed(o.theta, 1)}（${signed(k.swing[1], 1)}） | ${f(o.speed, 1)}（${signed(o.speed - k.ballSpeed, 1)}） | ${f(o.ratio)}（${signed(100 * (o.ratio / k.ratio - 1), 0)}） | ${f(o.elevation, 1)} | ${f(o.frictionRatio)} | ${f(o.duration)} |`);
 }
-const MATCHED = '必要な ψ ° | 必要な打点の高さ cm | 鉛直軸 rps | 左右軸 rps | 球速 m/s | 球速の差 m/s | 球速 / 足速 | 比の差 % | 打ち出しの仰角 ° | 摩擦の力積 / 全力積 |';
-const MATCHED_RULE = '---|---|---|---|---|---|---|---|---|---|';
+const COMPARED = '球速 m/s（文献、差） | 球速 / 足速（文献、差） | 鉛直軸 rps（文献、差） | 左右軸 rps（文献、差） |';
+function comparedRow(label, o, k) {
+  note(o);
+  const cell = (x, ref, n) => `${f(x, n)}（${ref}、${signed(x - ref, n)}）`;
+  console.log(`| ${label} | ${cell(o.speed, k.ballSpeed, 1)} | ${cell(o.ratio, k.ratio, 2)} | ${cell(o.spinY, k.spinY, 2)} | ${cell(o.spinZ, k.spinZ, 2)} |`);
+}
 
 const sections = {
   1: () => {
-    console.log('\n### 1. 足の速さだけを種別の平均に合わせた計算（姿勢・打点は Lab の初期状態、仰角 10°）\n');
-    console.log('| 種別・モデル | 球速 m/s（文献、差） | 球速 / 足速（文献、差） | 鉛直軸 rps（文献、差） | 左右軸 rps（文献、差） |');
-    console.log('|---|---|---|---|---|');
+    console.log('\n### 1. 足の速さだけを種別の平均に合わせた計算（姿勢・打点は Lab の初期状態、θ = 10°）\n');
+    console.log(`| 種別・モデル | ${COMPARED}\n|---|---|---|---|---|`);
     for (const k of KICKS) for (const [model, settings] of MODELS) {
-      const o = kick(settings, { footSpeed: k.footSpeed, psi: 0, theta: 10, height: 0 });
-      for (const w of o.warnings) allWarnings.add(w);
-      const cell = (x, ref, n) => `${f(x, n)}（${ref}、${signed(x - ref, n)}）`;
-      console.log(`| ${k.name}・${model} | ${cell(o.speed, k.ballSpeed, 1)} | ${cell(o.ratio, k.ratio, 2)} | ${cell(o.spinY, k.spinY, 2)} | ${cell(o.spinZ, k.spinZ, 2)} |`);
+      comparedRow(`${k.name}・${model}`, kick(settings, { footSpeed: k.footSpeed, direction: BEHIND, psi: 0, theta: 10 }), k);
     }
   },
   2: () => {
-    console.log('\n### 2. 感度：足の速度の方位角 ψ と打点の高さ（足速 19.1 m/s、仰角 10°）\n');
-    console.log('| ψ ° | 打点の高さ cm | モデル | 鉛直軸 rps | 左右軸 rps | 球速 / 足速 | 打ち出しの方位角 ° | 打ち出しの仰角 ° |');
-    console.log('|---|---|---|---|---|---|---|---|');
-    for (const [psi, h] of [[0, 0], [10, 0], [20, 0], [30, 0], [0, -0.02], [0, -0.04]]) for (const [model, settings] of MODELS) {
-      const o = kick(settings, { footSpeed: 19.1, psi, theta: 10, height: h });
-      console.log(`| ${psi} | ${f(h * 100, 0)} | ${model} | ${signed(o.spinY)} | ${signed(o.spinZ)} | ${f(o.ratio)} | ${signed(o.azimuth, 1)} | ${signed(o.elevation, 1)} |`);
+    console.log('\n### 2. 感度：足の速度の方位角 ψ と仰角 θ（足速 19.1 m/s、打点はボールの真後ろ）\n');
+    console.log('| ψ ° | θ ° | モデル | 鉛直軸 rps | 左右軸 rps | 球速 / 足速 |\n|---|---|---|---|---|---|');
+    for (const [psi, theta] of [[0, 0], [10, 0], [20, 0], [30, 0], [0, 10], [0, 20]]) for (const [model, settings] of MODELS) {
+      const o = kick(settings, { footSpeed: 19.1, direction: BEHIND, psi, theta });
+      console.log(`| ${psi} | ${theta} | ${model} | ${signed(o.spinY)} | ${signed(o.spinZ)} | ${f(o.ratio)} |`);
     }
   },
   3: () => {
-    console.log('\n### 3. 回転の 2 成分を種別の平均に合わせたときの球速（仰角 10°、φ = −90°）\n');
-    console.log(`| 種別・モデル | ${MATCHED}`);
-    console.log(`|---|${MATCHED_RULE}`);
-    for (const k of KICKS) for (const [model, settings] of MODELS) matchedRow(`${k.name}・${model}`, settings, k, { theta: 10 });
+    console.log('\n### 3. 原典の打点で、回転の 2 成分を文献の平均に合わせたときの足の速度の向きと球速（φ = −90°）\n');
+    console.log(`| 種別・モデル | ${MATCHED}\n|---|${MATCHED_RULE}`);
+    for (const k of KICKS) for (const [model, settings] of MODELS) matchedRow(`${k.name}・${model}`, settings, k, -90);
   },
   4: () => {
-    console.log('\n### 4. 不明な姿勢の影響：足の速度の仰角と φ を変えて 3 をやり直す（面・平ら）\n');
-    console.log(`| 種別・仰角・φ | ${MATCHED}`);
-    console.log(`|---|${MATCHED_RULE}`);
-    for (const k of KICKS) for (const [theta, phi] of [[0, -90], [10, -90], [20, -90], [10, -60], [10, -120]]) {
-      matchedRow(`${k.name}・${theta}°・${phi}°`, MODELS[1][1], k, { theta, phi });
+    console.log('\n### 4. 参考：衝突中の平均のスイング角を、衝突直前の足の速度の向きとみなした計算（原典の打点、φ = −90°）\n');
+    console.log(`| 種別・モデル | ${COMPARED}\n|---|---|---|---|---|`);
+    for (const k of KICKS) for (const [model, settings] of MODELS) {
+      comparedRow(`${k.name}・${model}`, kick(settings, { footSpeed: k.footSpeed, direction: directionOf(k), psi: k.swing[0], theta: k.swing[1] }), k);
     }
+  },
+  5: () => {
+    console.log('\n### 5. 不明な姿勢の影響：φ を変えて 3 をやり直す（面・平ら）\n');
+    console.log(`| 種別・φ | ${MATCHED}\n|---|${MATCHED_RULE}`);
+    for (const k of KICKS) for (const phi of [-60, -90, -130, -175]) matchedRow(`${k.name}・${phi}°`, MODELS[1][1], k, phi);
   },
 };
 
@@ -152,4 +158,4 @@ for (const key of requested.length > 0 ? requested : Object.keys(sections)) {
   if (!sections[key]) throw new Error(`unknown section ${key}`);
   sections[key]();
 }
-console.log(`\n警告（1・3・4）：${allWarnings.size > 0 ? [...allWarnings].join('、') : 'なし'}`);
+console.log(`\n警告（2 を除く）：${allWarnings.size > 0 ? [...allWarnings].join('、') : 'なし'}`);
