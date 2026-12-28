@@ -47,7 +47,7 @@ export type { GroundParameters } from './ground/bounce';
 export { advanceRolling, constrainToGround, isStopped, rollingContactVelocity } from './ground/rolling';
 export type { RollingParameters } from './ground/rolling';
 export { buildCurvedImpactSetup, buildImpactSetup, footAxes } from './contact/setup';
-export { footSurfaceRadiusLowerBounds, solveAreaContact, solveCompliantContact } from './contact/compliant';
+export { footSurfaceRadiusLowerBounds, initialShankPose, solveAreaContact, solveCompliantContact } from './contact/compliant';
 export type {
   AreaContactParameters, AreaContactResult, AreaHistory,
   CompliantContactParameters, ContactEndReason, ContactEnergyBalance, ContactHistory, ContactResult, ContactWarning,

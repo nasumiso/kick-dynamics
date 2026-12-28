@@ -872,15 +872,24 @@ function kineticForBalance(model: Model, s: State): number | null {
   return kineticEnergy(ballProps, s.ball) + kineticEnergy(footProps, s.foot) + shankEnergy;
 }
 
+/** 既定の姿勢の下腿の位置（重心）と姿勢（05 §6.15.3）。接触の計算の初期状態と、蹴る前の表示に使う。 */
+export function initialShankPose(
+  foot: Pick<RigidBodyState, 'position' | 'orientation'>,
+  leg: Pick<LegParameters, 'ankleInFoot' | 'plantarflexion'> & { readonly shank: Pick<ShankParams, 'length' | 'centerOfMassFromKnee'> },
+): Pick<RigidBodyState, 'position' | 'orientation'> {
+  const qA = normalizeQuat(foot.orientation);
+  const orientation = normalizeQuat(quatMultiply(qA, fromAxisAngle(UNIT_Y, -leg.plantarflexion)));
+  const ankleInShank: Vec3 = [0, 0, -(1 - leg.shank.centerOfMassFromKnee) * leg.shank.length];
+  const ankle = add(foot.position, rotate(qA, leg.ankleInFoot));
+  return { position: sub(ankle, rotate(orientation, ankleInShank)), orientation };
+}
+
 /** 下腿の初期状態（05 §6.15.3）：既定の姿勢で、足と一緒に剛体として動く。 */
 function initialLeg(leg: LegParameters, foot: RigidBodyState): { model: LegModel; state: LegState } {
-  const qA = normalizeQuat(foot.orientation);
-  const qS = normalizeQuat(quatMultiply(qA, fromAxisAngle(UNIT_Y, -leg.plantarflexion)));
+  const { position, orientation: qS } = initialShankPose(foot, leg);
   const { length: l, centerOfMassFromKnee: lambda } = leg.shank;
   const ankleInShank: Vec3 = [0, 0, -(1 - lambda) * l];
   const kneeInShank: Vec3 = [0, 0, lambda * l];
-  const ankle = add(foot.position, rotate(qA, leg.ankleInFoot));
-  const position = sub(ankle, rotate(qS, ankleInShank));
   const angularVelocity = foot.angularVelocity;
   const linearVelocity = add(foot.linearVelocity, cross(foot.angularVelocity, sub(position, foot.position)));
   const shank: RigidBodyState = { position, orientation: qS, linearVelocity, angularVelocity };

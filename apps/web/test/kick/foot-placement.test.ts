@@ -4,11 +4,12 @@ import { quat, type Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { fromThreeVector, toThreeQuaternion, toThreeVector } from '../../src/adapters/three-adapter';
-import { footPose, footSurfaceRadiusOf } from '../../src/kick/foot-placement';
+import { footPose, footSurfaceRadiusOf, shankPose } from '../../src/kick/foot-placement';
 import { INITIAL_KICK_STATE, toKickInput } from '../../src/kick/kick-state';
+import { withAnkleInput } from '../../src/params/ankle-input';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { createFootGeometry } from '../../src/render/foot-mesh';
-import { IMPULSE_SIMULATION_SETTINGS } from '../../src/simulation/run-kick';
+import { DEFAULT_SIMULATION_SETTINGS, IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 import { WORKING_BALL, WORKING_FOOT, WORKING_GEOMETRY } from '../../src/params/working-values';
 import { anglesToDirection } from '../../src/units/direction';
@@ -107,5 +108,35 @@ describe('round foot surface of the area contact (05 §6.16.3, P3-D1)', () => {
       // 頂点は Float32 なので 1e-7 m の幅で比べる。
       if (z > -lz / 2 + 1e-6) expect(Math.abs(Math.hypot(x, y, z - (lz / 2 - RF)) - RF)).toBeLessThan(1e-7);
     }
+  });
+});
+
+describe('shank shown before the kick (spec 009)', () => {
+  const at = (deg: number) => {
+    const kick = { ...INITIAL_KICK_STATE, footContactLocation: [0.04, -0.01] as const, anklePlantarflexion: (deg * Math.PI) / 180 };
+    const pose = footPose(toKickInput(kick), WORKING_GEOMETRY);
+    if (!pose.ok) throw new Error(pose.error.message);
+    return { kick, foot: pose.value, parameters: withAnkleInput(DEFAULT_PARAMETER_SET, kick) };
+  };
+
+  it('is where the contact calculation starts, for every plantarflexion', () => {
+    for (const deg of [30, 42, 55]) {
+      const { kick, foot, parameters } = at(deg);
+      const shank = shankPose(foot, kick.footModel, DEFAULT_SIMULATION_SETTINGS, parameters)!;
+      const outcome = runKick(kick, parameters, DEFAULT_SIMULATION_SETTINGS);
+      if (!outcome.ok) throw new Error(outcome.reason);
+      const leg = outcome.result.contact!.history.leg!;
+      expectAllClose(shank.position, Array.from(leg.shankPosition.slice(0, 3)));
+      expectAllClose(shank.orientation, Array.from(leg.shankOrientation.slice(0, 4)));
+      // 下腿の軸と足の面の法線の角が、足首の伸ばし具合になる
+      const cos = quat.rotate(shank.orientation, [0, 0, 1]).reduce((sum, x, i) => sum + x * quat.rotate(foot.orientation, [0, 0, 1])[i]!, 0);
+      expect((Math.acos(cos) * 180) / Math.PI).toBeCloseTo(deg, 8);
+    }
+  });
+
+  it('is not shown when the leg model is not used', () => {
+    const { foot, parameters } = at(42);
+    expect(shankPose(foot, 'finite-mass', IMPULSE_SIMULATION_SETTINGS, parameters)).toBeNull();
+    expect(shankPose(foot, 'kinematic-wall', DEFAULT_SIMULATION_SETTINGS, parameters)).toBeNull();
   });
 });

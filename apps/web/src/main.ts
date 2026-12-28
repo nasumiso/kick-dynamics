@@ -2,7 +2,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { toThreeQuaternion, toThreeVector } from './adapters/three-adapter';
-import { footPose, footSurfaceRadiusOf } from './kick/foot-placement';
+import { footPose, footSurfaceRadiusOf, shankPose } from './kick/foot-placement';
 import { inputStatus } from './kick/input-status';
 import { applyFormValues, toFormValues } from './kick/kick-form';
 import { INITIAL_KICK_STATE, toKickInput, type KickState } from './kick/kick-state';
@@ -73,7 +73,7 @@ function showFootSurface(footSurfaceRadius: number | null): void {
 // 面接触の接触域（表示だけ、P3-D1）：接触の再生中だけ、接触の履歴の円を描く。
 const contactArea = createContactAreaView();
 view.scene.add(contactArea.object);
-// 下腿（表示だけ、P2-D1）：脚のモデルの接触の再生中だけ、接触の履歴の姿勢で描く。
+// 下腿（表示だけ、P2-D1）：脚のモデルを使うとき、蹴る前は足首の伸ばし具合に合わせた姿勢、接触の再生中は接触の履歴の姿勢で描く。
 const shank = createShankMesh(DEFAULT_PARAMETER_SET.shankLength.value!, DEFAULT_PARAMETER_SET.shankCenterOfMassRatio.value!);
 shank.visible = false;
 view.scene.add(shank);
@@ -198,12 +198,17 @@ function render(): void {
   directionHandles.update(arrow ? { contact: arrow.origin, contactAt: (angles) => contactPoint(contactAtAim(aim, angles)), angles: footAngles(kick) } : null);
   hitPad.show(hitOffset(kick.contactDirection, footFrame(footAngles(kick))), atRest); // 蹴る方向の後ろから見た図（カメラの向きにはよらない）
   foot.visible = display.foot && atRest && pose.ok;
-  shank.visible = false;
+  const leg = atRest && pose.ok ? shankPose(pose.value, kick.footModel, settings, withAnkleInput(DEFAULT_PARAMETER_SET, kick)) : null;
+  shank.visible = display.foot && leg !== null;
   contactArea.update(null);
   if (atRest) showFootSurface(surfaceRadius);
   if (atRest && pose.ok) {
     toThreeVector(pose.value.position, foot.position);
     toThreeQuaternion(pose.value.orientation, foot.quaternion);
+  }
+  if (leg !== null) {
+    toThreeVector(leg.position, shank.position);
+    toThreeQuaternion(leg.orientation, shank.quaternion);
   }
   // 打点のモードでは、足の物体座標の軸（同じ色の矢印）を隠し、移動ハンドルと見分けやすくする（表示だけ）。
   footAxes.visible = !grabbableHandles(toolMode).moveHandle;

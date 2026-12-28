@@ -4,7 +4,7 @@
 // 面接触の丸い足の面（P3-D1）では buildCurvedImpactSetup（05 §6.16.3）を使う。(s_x, s_y) ≠ (0, 0) のとき、ボールに当たる点は
 // d の点と一致しないため、実際に当たる向きと、足の面（平面）への射影の点も返す。
 import {
-  buildCurvedImpactSetup, buildImpactSetup, quat, type ImpactGeometryParameters, type ImpactSetup, type KickInput, type ParameterSet, type Quat,
+  buildCurvedImpactSetup, buildImpactSetup, initialShankPose, quat, type FootModel, type ImpactGeometryParameters, type ImpactSetup, type KickInput, type ParameterSet, type Quat,
   type SimResult, type SimulationSettings, type Vec3,
 } from '@kick-dynamics/physics-core';
 
@@ -46,4 +46,15 @@ export function footPose(input: KickInput, geometry: ImpactGeometryParameters, f
       facePoint: [foot.position[0] + offset[0], foot.position[1] + offset[1], foot.position[2] + offset[2]],
     },
   };
+}
+
+/**
+ * 蹴る前の下腿の位置（重心）と姿勢（表示用、05 §6.15.3）。接触の計算の初期状態と同じ Core の式を使うので、足首の伸ばし具合 θ_p（P-39）が見た目に出る。
+ * 脚のモデルを使わない計算（瞬間衝突、無限質量の足を含む）や、未決定のパラメータがあるときは null。
+ */
+export function shankPose(foot: FootPose, footModel: FootModel, settings: SimulationSettings, p: ParameterSet): Pick<FootPose, 'position' | 'orientation'> | null {
+  if ((settings.legModel ?? 'none') === 'none' || footModel !== 'finite-mass') return null;
+  const [length, centerOfMassFromKnee, ankleInFoot, plantarflexion] = [p.shankLength.value, p.shankCenterOfMassRatio.value, p.ankleInFoot.value, p.anklePlantarflexion.value];
+  if (length === null || centerOfMassFromKnee === null || ankleInFoot === null || plantarflexion === null) return null;
+  return initialShankPose(foot, { shank: { length, centerOfMassFromKnee }, ankleInFoot, plantarflexion });
 }
