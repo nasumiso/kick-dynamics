@@ -18,7 +18,7 @@ import { createVelocityArrow, velocityArrowGeometry } from './render/velocity-ar
 import { createDirectionHandles } from './render/direction-handles';
 import { clampFaceLocation, createMoveHandles, footTravelRatio } from './render/move-handles';
 import { behindView } from './render/camera-presets';
-import { clampHitToRange, directionFromHit, directionTowardContact, hitOffset, onPadSide, padFrame, selectableHit, turnAim } from './kick/contact-frame';
+import { type Aim, clampHit, contactAtAim, directionFromHit, directionTowardContact, footFrame, hitOffset, turnAim } from './kick/contact-frame';
 import { KICK_INPUT_RANGES } from './kick/kick-state';
 import { createHitPad, createNotice } from './ui/hit-pad';
 import { DEFAULT_TOOL_MODE, grabbableHandles, type ToolMode } from './kick/tool-mode';
@@ -38,7 +38,7 @@ import { createContactChartPanel } from './ui/contact-chart-panel';
 import { DEFAULT_PARAMETER_SET } from './params/default-parameter-set';
 import { DEFAULT_SIMULATION_SETTINGS, runKick } from './simulation/run-kick';
 import { createSettingsPanel } from './ui/settings-panel';
-import type { KickSimulationResult, SimulationSettings } from '@kick-dynamics/physics-core';
+import type { KickSimulationResult, SimulationSettings, Vec3 } from '@kick-dynamics/physics-core';
 import { downloadResult } from './export/result-json';
 import { summarize } from './simulation/summary';
 import { createResultPanel } from './ui/result-panel';
@@ -98,19 +98,10 @@ view.onFrame(() => moveHandles.fitToScreen());
 const notice = createNotice();
 const hitPad = createHitPad(radius, ([a, b]) => {
   if (clock !== null) return;
-  const angles = footAngles(kick);
-  const frame = padFrame(angles.azimuth);
-  const from = onPadSide(kick.contactDirection, angles.azimuth) ? hitOffset(kick.contactDirection, frame) : null;
-  const hit = clampHitToRange(a, b, angles, from);
-  kick = { ...kick, contactDirection: directionFromHit(hit[0], hit[1], frame) };
+  const hit = clampHit(a, b);
+  kick = { ...kick, contactDirection: directionFromHit(hit[0], hit[1], footFrame(footAngles(kick))) };
   render();
 });
-/** 打点パッドの表示：足の移動方向の後ろから見た今の接触点と、選べる範囲。カメラの向きにはよらない（spec 003 §3）。 */
-function showHitPad(enabled: boolean): void {
-  const angles = footAngles(kick);
-  hitPad.show(hitOffset(kick.contactDirection, padFrame(angles.azimuth)), onPadSide(kick.contactDirection, angles.azimuth), enabled,
-    (a, b) => selectableHit(a, b, angles));
-}
 // 操作モード（spec 006 §3）：3D ビューのハンドルをモードで切り替える。モードはキックとリセットで変わらない。
 let toolMode: ToolMode = DEFAULT_TOOL_MODE;
 const toolBar = createToolBar(toolMode, (mode) => {
@@ -146,9 +137,10 @@ function updatePreviousTrajectory(): void {
     view.scene.add(previousView.object);
   }
 }
-/** 足の移動方向を変える（spec 003 §3・§4）。方位を変えると接触点も一緒に回り、打点は変わらない。仰角は範囲の端で止める。 */
+const currentAim = (): Aim => ({ angles: footAngles(kick), d: kick.contactDirection });
+/** 足の移動方向を変える（spec 003 §3・§4）。接触点も一緒に回り、打点は変わらない。 */
 function setDirection(requested: DirectionAngles): void {
-  const { angles, d } = turnAim({ angles: footAngles(kick), d: kick.contactDirection }, requested, elevationRange);
+  const { angles, d } = turnAim(currentAim(), requested, elevationRange);
   kick = { ...kick, contactDirection: d, footAzimuth: angles.azimuth, footElevation: angles.elevation };
   kickPanel.setValues(toFormValues(kick));
   render();
@@ -195,9 +187,11 @@ function render(): void {
   // 足の速度 v_A^p の矢印（入力の確認用）。ボールは原点で静止している前提で接触点を求める。
   const arrow = atRest ? velocityArrowGeometry([0, radius, 0], radius, hit, input.footContactPointVelocity) : null;
   velocityArrow.update(arrow);
+  const aim = currentAim();
+  const contactPoint = (d: Vec3): Vec3 => [radius * d[0], radius + radius * d[1], radius * d[2]];
   directionHandles.setInteractive(grabbableHandles(toolMode).rotateGizmo);
-  directionHandles.update(arrow ? { contact: arrow.origin, d: kick.contactDirection, angles: footAngles(kick) } : null);
-  showHitPad(atRest);
+  directionHandles.update(arrow ? { contact: arrow.origin, contactAt: (angles) => contactPoint(contactAtAim(aim, angles)), angles: footAngles(kick) } : null);
+  hitPad.show(hitOffset(kick.contactDirection, footFrame(footAngles(kick))), atRest); // 蹴る方向の後ろから見た図（カメラの向きにはよらない）
   foot.visible = display.foot && atRest && pose.ok;
   shank.visible = false;
   contactArea.update(null);

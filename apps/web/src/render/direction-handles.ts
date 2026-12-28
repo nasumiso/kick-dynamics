@@ -11,7 +11,7 @@
 // - 回した角度の扇形：リングを掴んでいる間、掴んだときの角度から今の角度までをリングの面に塗る（3D ツールの回転ギズモと同じ）。
 import type { Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
-import { rotateAboutVertical, withinHitLimit, type ElevationRange } from '../kick/contact-frame';
+import type { ElevationRange } from '../kick/contact-frame';
 import { anglesToDirection, type DirectionAngles } from '../units/direction';
 import { ARROW_LENGTH, OVERLAY_RENDER_ORDER } from './velocity-arrow';
 
@@ -22,10 +22,10 @@ function wrapToPi(x: number): number {
 export type HandleKind = 'tip' | 'azimuth' | 'elevation';
 
 export interface HandleState {
-  /** 接触点（ワールド座標 m）= リングの中心。ボールの中心は鉛直軸 x = z = 0 の上にある（入力時のボールは原点で静止） */
+  /** 接触点（ワールド座標 m）= リングの中心 */
   readonly contact: Vec3;
-  /** 接触点の向き d（範囲の描き分けに使う） */
-  readonly d: Vec3;
+  /** 打点を保って向きを変えたときの接触点（ワールド座標 m）。先端のドラッグの微分に使う */
+  readonly contactAt: (angles: DirectionAngles) => Vec3;
   readonly angles: DirectionAngles;
 }
 
@@ -185,8 +185,8 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     lastY: number;
   } | null = null;
 
-  /** 円の頂点を塗る。angleOf(局所の xz 面の角 φ) が、その位置へ回したときの向き（範囲外なら灰色）。 */
-  const paint = (mesh: THREE.Mesh, color: THREE.Color, angleOf: ((phi: number) => DirectionAngles | null) | null): void => {
+  /** 円の頂点を塗る。inRange(局所の xz 面の角 φ) が false の部分（その位置へ回した向きが範囲外）は灰色。 */
+  const paint = (mesh: THREE.Mesh, color: THREE.Color, inRange: ((phi: number) => boolean) | null): void => {
     const position = mesh.geometry.attributes.position!;
     let colors = mesh.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     if (!colors) {
@@ -195,11 +195,7 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
     }
     const c = new THREE.Color();
     for (let i = 0; i < position.count; i++) {
-      if (!angleOf || !state) c.copy(color);
-      else {
-        const angles = angleOf(Math.atan2(position.getZ(i), position.getX(i)));
-        c.copy(angles && withinHitLimit(state.d, anglesToDirection(angles)) ? color : OUT_OF_RANGE_COLOR);
-      }
+      c.copy(!inRange || inRange(Math.atan2(position.getZ(i), position.getX(i))) ? color : OUT_OF_RANGE_COLOR);
       colors.setXYZ(i, c.r, c.g, c.b);
     }
     colors.needsUpdate = true;
@@ -208,12 +204,11 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
   const repaint = (): void => {
     if (!state) return;
     const active = drag?.kind ?? hovered;
-    const { angles } = state;
-    // 方位を回すと接触点も一緒に回り、打点は変わらないので、水平の円に範囲外の部分はない（spec 003 §3）。
+    // 向きを変えると接触点も一緒に回り、打点は変わらない（spec 003 §3）。範囲外があるのは θ の範囲だけで、水平の円にはない。
     paint(azimuthMesh, active === 'azimuth' ? ACTIVE_COLOR : AZIMUTH_COLOR, null);
     // 鉛直の円の位置 φ（局所の x = 水平の向き h から z = 上 へ）へ回すと θ = φ。θ の範囲外と背面（|φ| > 90°）は灰色。
     paint(elevationMesh, active === 'elevation' ? ACTIVE_COLOR : ELEVATION_COLOR,
-      active === 'elevation' ? null : (phi) => (phi >= elevationRange.min && phi <= elevationRange.max ? { azimuth: angles.azimuth, elevation: phi } : null));
+      active === 'elevation' ? null : (phi) => phi >= elevationRange.min && phi <= elevationRange.max);
     (tipMesh.material as THREE.MeshBasicMaterial).color.copy(active === 'tip' ? ACTIVE_COLOR : TIP_COLOR);
     // ドラッグ中は、掴んでいないリングを薄くする（方位を回すと仰角のリングは軸ごと回るため）。
     const opacity = (kind: HandleKind): number => (drag && drag.kind !== kind ? 0.2 : 0.9);
@@ -347,10 +342,10 @@ export function createDirectionHandles({ dom, camera, elevationRange, onDrag }: 
       event.stopImmediatePropagation();
       if (drag.kind === 'tip') {
         // 先端：今の向きでの画面上の微分を使い、前回からのマウスの動きを角度の変化に直す。
-        // 方位を変えると接触点もボールの鉛直軸まわりに回るので、根元の動きも含めて微分する。
-        const { angles, contact } = state;
+        // 向きを変えると接触点も一緒に回るので、根元の動きも含めて微分する。
+        const { angles, contactAt } = state;
         const tipAt = (a: DirectionAngles): THREE.Vector3 => {
-          const c = rotateAboutVertical(contact, a.azimuth - angles.azimuth);
+          const c = contactAt(a);
           const f = anglesToDirection(a);
           return new THREE.Vector3(c[0] + ARROW_LENGTH * f[0], c[1] + ARROW_LENGTH * f[1], c[2] + ARROW_LENGTH * f[2]);
         };

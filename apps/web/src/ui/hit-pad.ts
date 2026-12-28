@@ -1,7 +1,7 @@
-// 打点パッド（spec 003 §4）：足の移動方向の後ろからボールを水平に見た円の上で、打点 (a, b)（中心からのずれ / 半径）を選ぶ。
-// カメラを動かしても図は変わらない。今の足の移動方向では選べない部分を、画素ごとに判定して灰色にする。範囲への寄せは呼び出し側で行う。
-// 接触点がボールの裏側（足と反対の側）にあるときは、投影した位置を白抜きで示す。
+// 打点パッド（spec 003 §4）：足の移動方向の後ろからボールを見た円の上で、打点 (a, b)（中心からのずれ / 半径）を選ぶ。
+// カメラを動かしても図は変わらない。縁の灰色の部分は選べない（範囲に収めるのは呼び出し側）。
 // 回転量は表示しない（回転は Core の計算の結果としてだけ示す）。
+import { HIT_LIMIT } from '../kick/contact-frame';
 import { element, formatNumber } from './dom';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -16,16 +16,10 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
   return node;
 }
 
-/** 灰色の部分の画像の解像度 px（表示の値）。 */
-const MASK_SIZE = 96;
-
-/** (a, b) を選べるか。 */
-export type Selectable = (a: number, b: number) => boolean;
-
 export interface HitPad {
   readonly root: HTMLElement;
   /** 打点の表示。enabled = false の間（再生中など）は操作を受け付けない */
-  readonly show: (hit: readonly [number, number], front: boolean, enabled: boolean, selectable: Selectable) => void;
+  readonly show: (hit: readonly [number, number], enabled: boolean) => void;
 }
 
 /** radius はボールの半径 m（ずれの mm の表示に使う）。 */
@@ -35,10 +29,8 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
   gradient.append(svg('stop', { offset: 0, 'stop-color': '#ffffff' }), svg('stop', { offset: 1, 'stop-color': '#9aa3ad' }));
   const defs = svg('defs', {});
   defs.append(gradient);
-  const outside = svg('image', { x: -DISK, y: -DISK, width: 2 * DISK, height: 2 * DISK, preserveAspectRatio: 'none' });
-  const maskCanvas = document.createElement('canvas');
-  maskCanvas.width = MASK_SIZE;
-  maskCanvas.height = MASK_SIZE;
+  // 選べない縁（中心から HIT_LIMIT より外側）の輪
+  const outside = svg('circle', { r: (DISK * (1 + HIT_LIMIT)) / 2, 'stroke-width': DISK * (1 - HIT_LIMIT), class: 'hit-outside' });
   const line = svg('line', { x1: 0, y1: 0, x2: 0, y2: 0, class: 'hit-line' });
   const dot = svg('circle', { r: 8, class: 'hit-dot' });
   canvas.append(
@@ -54,7 +46,7 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
   const readout = element('div', { class: 'pad-readout', 'data-testid': 'hit-readout' });
   const root = element('div', { class: 'overlay-pad', 'data-testid': 'hit-pad-panel' },
     element('div', { class: 'pad-title' }, '打点'),
-    element('div', { class: 'pad-sub' }, '蹴る方向の後ろから見たボール。真ん中を蹴るとまっすぐ、右を蹴ると左へ、左を蹴ると右へ飛ぶ。灰色は選べない'),
+    element('div', { class: 'pad-sub' }, '蹴る方向の後ろから見たボール。真ん中を蹴ると矢印の向きへ飛び、右を蹴ると左へ、下を蹴ると上へずれる'),
     canvas as unknown as Node,
     readout,
   );
@@ -89,31 +81,11 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
     const step = ({ ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] } as Record<string, [number, number]>)[event.key];
     if (!step) return;
     event.preventDefault();
-    if (Number.isNaN(current[0])) return; // 接触点が裏側のときは矢印キーで動かさない（クリックで選ぶ）
     onInput([current[0] + step[0], current[1] + step[1]]);
   });
 
-  const paintMask = (selectable: Selectable): void => {
-    const context = maskCanvas.getContext('2d');
-    if (!context) return;
-    const image = context.createImageData(MASK_SIZE, MASK_SIZE);
-    for (let y = 0; y < MASK_SIZE; y++) {
-      for (let x = 0; x < MASK_SIZE; x++) {
-        const a = ((x + 0.5) / MASK_SIZE) * 2 - 1;
-        const b = 1 - ((y + 0.5) / MASK_SIZE) * 2;
-        if (Math.hypot(a, b) > 1 || selectable(a, b)) continue;
-        const k = (y * MASK_SIZE + x) * 4;
-        image.data.set([60, 68, 77, 150], k);
-      }
-    }
-    context.putImageData(image, 0, 0);
-    outside.setAttribute('href', maskCanvas.toDataURL());
-  };
-
-  const show = (hit: readonly [number, number], front: boolean, isEnabled: boolean, selectable: Selectable): void => {
-    current = front ? hit : [Number.NaN, Number.NaN];
-    paintMask(selectable);
-    dot.classList.toggle('hidden-side', !front);
+  const show = (hit: readonly [number, number], isEnabled: boolean): void => {
+    current = hit;
     root.classList.toggle('disabled', !isEnabled);
     const x = hit[0] * DISK;
     const y = -hit[1] * DISK;
@@ -125,7 +97,7 @@ export function createHitPad(radius: number, onInput: (hit: readonly [number, nu
     const right = Math.round(hit[0] * radius * 1000) + 0;
     const up = Math.round(hit[1] * radius * 1000) + 0;
     // 1 行に収める（折り返すとパッドの位置が動き、ドラッグ中に打点がずれる）
-    readout.textContent = `${front ? '' : '裏側：'}${right >= 0 ? '右' : '左'} ${formatNumber(Math.abs(right), 0)} mm・${up >= 0 ? '上' : '下'} ${formatNumber(Math.abs(up), 0)} mm`;
+    readout.textContent = `${right >= 0 ? '右' : '左'} ${formatNumber(Math.abs(right), 0)} mm・${up >= 0 ? '上' : '下'} ${formatNumber(Math.abs(up), 0)} mm`;
   };
   return { root, show };
 }

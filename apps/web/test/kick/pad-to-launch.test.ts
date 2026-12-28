@@ -1,14 +1,16 @@
 // 打点パッドと飛ぶ向きの対応（spec 003 AC-U09、ADR-0016）。飛ぶ向きは入力ではなく、Core の計算の結果として確かめる。
 import type { KickSimulationResult } from '@kick-dynamics/physics-core';
 import { describe, expect, it } from 'vitest';
-import { directionFromHit, padFrame, turnAim } from '../../src/kick/contact-frame';
+import { directionFromHit, footFrame, turnAim } from '../../src/kick/contact-frame';
 import { INITIAL_KICK_STATE, KICK_INPUT_RANGES, type KickState } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
 import { runKick } from '../../src/simulation/run-kick';
 import { degToRad } from '../../src/units/units';
 
-function kickAt(a: number, b: number): KickState {
-  return { ...INITIAL_KICK_STATE, contactDirection: directionFromHit(a, b, padFrame(INITIAL_KICK_STATE.footAzimuth)) };
+/** 初期の足の向き（ψ = 0）から仰角だけを変え、パッドの (a, b) を蹴る入力。 */
+function kickAt(a: number, b: number, elevation = INITIAL_KICK_STATE.footElevation): KickState {
+  const frame = footFrame({ azimuth: INITIAL_KICK_STATE.footAzimuth, elevation });
+  return { ...INITIAL_KICK_STATE, footElevation: elevation, contactDirection: directionFromHit(a, b, frame) };
 }
 
 function run(state: KickState): KickSimulationResult {
@@ -28,6 +30,13 @@ describe('hit pad and launch direction (AC-U09)', () => {
     expect(launch(kickAt(0, 0)).azimuth).toBeCloseTo(0, 6);
     expect(launch(kickAt(0.3, 0)).azimuth).toBeLessThan(-0.05);
     expect(launch(kickAt(-0.3, 0)).azimuth).toBeGreaterThan(0.05);
+  });
+
+  it('launches close to the aim elevation from the center', () => {
+    // Lab の既定の設定では、狙いより 1.2〜1.3° 低く出る（2026-12-28 の計算。原因は調べていない）。2° は回帰の検出のための仮置きで、物理の許容誤差ではない。
+    for (const theta of [0, 10, 30, 60]) {
+      expect(Math.abs(launch(kickAt(0, 0, degToRad(theta))).elevation - degToRad(theta))).toBeLessThan(degToRad(2));
+    }
   });
 
   it('launches higher from a lower hit', () => {
