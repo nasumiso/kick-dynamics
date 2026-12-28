@@ -1,6 +1,6 @@
 # ADR-0017: 足首の固さをキックの入力にする
 
-- Status: Proposed（2026-12-28。人間が画面で確かめてからマージする）
+- Status: Accepted（2026-12-28、人間が承認して PR #47 をマージ）
 - Date: 2026-12-28
 - 関連：[05](../05-physics-model.md) §6.15・§10.2（P-40）、[ADR-0012](0012-minimal-leg-model.md)、[001 spec](../../specs/001-kick-prototype/spec.md) §4、research §2.7
 
