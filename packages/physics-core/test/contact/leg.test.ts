@@ -313,15 +313,16 @@ describe('VER-L03 rigid-ankle limit', () => {
       },
     });
     const lambdas = [1, 10, 100];
-    const diffs = lambdas.map((lambda) => length(sub(stiffened(lambda, p.timeStep).ballAfter.linearVelocity, reference)));
+    const solutions = lambdas.map((lambda) => stiffened(lambda, p.timeStep).ballAfter.linearVelocity);
+    const diffs = solutions.map((velocity) => length(sub(velocity, reference)));
     // 刻みの誤差を分ける（IV-09 の H02）：Δt_c を半分にした差（刻みの誤差の目安）と、1 つの剛体の解の刻みの誤差が、
     // 極限への差より十分小さいこと（1/100 以下。**仮置き**）
-    const stepErrors = lambdas.map((lambda) => length(sub(stiffened(lambda, p.timeStep).ballAfter.linearVelocity, stiffened(lambda, p.timeStep / 2).ballAfter.linearVelocity)));
+    const stepErrors = lambdas.map((lambda, i) => length(sub(solutions[i]!, stiffened(lambda, p.timeStep / 2).ballAfter.linearVelocity)));
     const referenceStepError = length(sub(reference, solveMerged(setup, { ...p, timeStep: p.timeStep / 2 }, mergedBody(base))));
     for (let i = 0; i < lambdas.length; i++) expect(stepErrors[i]! + referenceStepError).toBeLessThan(diffs[i]! / 100);
     expect(diffs[1]!).toBeLessThan(diffs[0]!);
     expect(diffs[2]!).toBeLessThan(diffs[1]!);
-  });
+  }, 30_000); // 半分の刻みの解（脚あり 3 通り）を含み、CI の実行機の速さで 2〜5 s にばらつくため、既定の 5 s より長く取る
 });
 
 describe('VER-L04 momentum', () => {
