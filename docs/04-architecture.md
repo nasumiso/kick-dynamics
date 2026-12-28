@@ -233,6 +233,12 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **結果の JSON**：`contact.area` と `contact.history.area`（`AreaHistory` の各列を数値の配列にしたもの）を加えた（P3-B2、2026-12-19。`compliant` では両方 null）。P3-D1（2026-12-28）で `schemaVersion` を 3 に上げた（ADR-0006 の改定）。
   - **`MODEL_VERSION`**：`impulse`・`compliant` の結果は変わらないので、`area` を加えた P3-B2 では上げず、Lab の既定にした P3-D2（2026-12-28）で `0.4.0` に上げた（ADR-0008・ADR-0015）。
   - **計算量**：閉じた式（平方根と四則演算が数回増えるだけ）なので、`compliant` と同じ程度の見込み。P3-B2 で計測する（spec 007 §7 の 9、OQ-18）。
+- 実測にもとづく足の形（05 §6.17、[spec 008](../specs/008-foot-shape-ball-stiffness/spec.md)。**案、未実装**、2026-12-28）：
+  - **選び方**：`footSurface` に `'foot'` を加える（`area` のときだけ）。`SimulationSettings` に `ballPressure?: 'constant' | 'adiabatic'`（省略は `constant`、`area` のときだけ）を加える。`flat`・`sphere` でも選べ、省略時の結果は変わらない。
+  - **入力**：`KickInput` に `footPart?: { side: 'instep' | 'inside' | 'outside'; along: number; around: number }`（$\beta_0$ の選択、$\xi$ m、$\beta$ rad）を加える。`'foot'` のときだけ必須で、`footContactLocation` は使わない。
+  - **パラメータ**：P-46〜P-51 を `ParameterSet` に加え、使うときだけ要求する。
+  - **結果**：`AreaContactResult`・`AreaHistory` に $A$ と $V$ を加える。円ではないので `contactRadius` は `foot` で null。`schemaVersion` と `MODEL_VERSION` は実装のときに決める（ADR-0006・ADR-0008）。
+  - **計算量**：`flat` より重い。計測し、NFR-08 を超えたら OQ-18 で判断する。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
 

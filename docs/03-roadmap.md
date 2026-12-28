@@ -17,7 +17,7 @@
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
 | Phase 3　面接触・足形状 | 完了 | 2026-12-28 | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
-| 足の形とボールの硬さ（Phase 3 の 3c と、Phase 4 のボール構造の一部） | 仕様の案（承認待ち） | — | [spec 008](../specs/008-foot-shape-ball-stiffness/spec.md)・[tasks](../specs/008-foot-shape-ball-stiffness/tasks.md) |
+| 足の形とボールの硬さ（Phase 3 の 3c と、Phase 4 のボール構造の一部） | 仕様を承認済み、独立検証の前 | — | [spec 008](../specs/008-foot-shape-ball-stiffness/spec.md)・[tasks](../specs/008-foot-shape-ball-stiffness/tasks.md) |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 
