@@ -13,6 +13,8 @@ export interface KickPanel {
   readonly showStatus: (message: string, ok: boolean) => void;
   /** 外（方向ハンドル・制限）で変わった値を表示に反映する。onChange は呼ばない */
   readonly setValues: (values: KickFormValues) => void;
+  /** 足首の固さが計算に効く設定か（脚のモデルがあるか）。効かないときは操作できないようにする */
+  readonly setAnkleAvailable: (available: boolean) => void;
 }
 
 interface SliderSpec {
@@ -29,6 +31,7 @@ interface SliderSpec {
 interface Slider {
   readonly row: HTMLElement;
   readonly set: (value: number) => void;
+  readonly setDisabled: (disabled: boolean) => void;
 }
 
 /** スライダーと数値欄の組。どちらを操作しても同じ値になる。 */
@@ -52,7 +55,11 @@ function slider(spec: SliderSpec, initial: number, onInput: (value: number) => v
     onInput(value);
   });
   const row = element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, spec.label), range, number, element('span', { class: 'unit' }, spec.unit));
-  return { row, set };
+  const setDisabled = (disabled: boolean): void => {
+    range.disabled = disabled;
+    number.disabled = disabled;
+  };
+  return { row, set, setDisabled };
 }
 
 export function createKickPanel(initial: KickFormValues, onChange: (values: KickFormValues) => void): KickPanel {
@@ -102,6 +109,16 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
     values.contactXmm, (v) => update({ contactXmm: v }));
   const contactY = slider({ label: '接触位置 s_y', unit: 'mm', min: -syMax, max: syMax, step: 1, digits: 0, testId: 'contact-y' },
     values.contactYmm, (v) => update({ contactYmm: v }));
+  const ankle = slider({ label: '足首の固さ', unit: 'N·m/rad', min: r.ankleStiffness.min, max: r.ankleStiffness.max, step: 10, digits: 0, testId: 'ankle-stiffness' },
+    values.ankleStiffness, (v) => update({ ankleStiffness: v }));
+  const ankleHint = element('p', { class: 'hint' });
+  const setAnkleAvailable = (available: boolean): void => {
+    ankle.setDisabled(!available);
+    ankleHint.textContent = available
+      ? '左ほど足首の力を抜いた状態、右ほど固めた状態。足の芯の近くで当てると差は小さく、つま先寄りや足の横で当てると、ボールの飛ぶ向き・回転・速さが変わります。変更は次のキックから反映されます。'
+      : '足首の固さは、「計算の設定」で脚のモデル（下腿と足首）を選んだときだけ使えます。';
+  };
+  setAnkleAvailable(true);
 
   const root = section('キック入力（数値入力）',
     speed.row,
@@ -113,6 +130,8 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
     contactX.row,
     contactY.row,
     element('p', { class: 'hint' }, '接触位置 (s_x, s_y) は足の甲（接触面）のどこでボールに当てるか。打点のモード（W）で、足の面の矢印（赤：つま先、緑：内側）か水色の四角をドラッグしても変えられます（足が動き、ボールとの接触点は動きません。面接触の丸い足の面では、ボールに当たる点も動きます）。'),
+    ankle.row,
+    ankleHint,
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '足モデル'), modelSelect),
     element('details', {}, element('summary', {}, '詳細：足の角速度 ω_A（ワールド座標、既定 0）'), ...spinRows.map((s) => s.row)),
     element('p', { class: 'hint' }, '足の速さ・方向は接触点での足の速度 v_A^p（05 §6.2）。範囲は試作用の暫定値です。'),
@@ -134,8 +153,10 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
       contactX.set(next.contactXmm);
       contactY.set(next.contactYmm);
       spinRows.forEach((s, i) => s.set(next.footSpinRpm[i]!));
+      ankle.set(next.ankleStiffness);
       modelSelect.value = next.footModel;
       showSpeedMs();
     },
+    setAnkleAvailable,
   };
 }

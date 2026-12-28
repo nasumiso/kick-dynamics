@@ -110,7 +110,8 @@ export const DEFAULT_PARAMETER_SET: ParameterSet = {
   anklePlantarflexion: { id: 'P-39', symbol: 'θ_p', unit: 'rad', value: Math.PI / 3, confidence: 'provisional', source: '出典なし。インステップキックで足を伸ばした姿勢の目安（05 §10.2）' },
   ankleRotationalStiffness: {
     id: 'P-40', symbol: 'k_θ', unit: 'N·m/rad', value: 200, confidence: 'provisional',
-    source: '出典なし（足首の剛性の文献は得られなかった）。L-01 の底屈の角変位には合わせない（05 §10.2）',
+    source: '出典なし。L-01 の底屈の角変位には合わせない（05 §10.2）',
+    applicability: '人の足首の測定値（約 24〜420、キックの測定ではない）の幅の中（research の L-20・L-22）。キック入力の「足首の固さ」で変えられる（ADR-0017）',
   },
   ankleRotationalDamping: { id: 'P-41', symbol: 'c_θ', unit: 'N·m·s/rad', value: 0, confidence: 'provisional', source: '出典なし（05 §10.2）' },
   jointPenaltyStiffness: { id: 'P-42', symbol: 'k_J', unit: 'N/m', value: 1e8, confidence: 'provisional', source: `${NUMERICAL}（05 §10.2）。VER-L08 で見直す` },
