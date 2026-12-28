@@ -115,6 +115,24 @@ describe('finite-time contact diagnostics rows (P2-D1)', () => {
     expect(rows.get('maxJointGap')!.label).toContain('膝を動かすときは膝を含む');
   });
 
+  it('adds the area rows for the area contact, and says that the force is not cut at the foot face (P3-D1)', () => {
+    expect(byKey(contactRows(run('none').contact!, [])).has('maxContactRadius')).toBe(false);
+    for (const surface of ['flat', 'sphere'] as const) {
+      const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', surface));
+      if (!outcome.ok) throw new Error(outcome.reason);
+      const contact = outcome.result.contact!;
+      const area = contact.area!;
+      expect(area.surface).toBe(surface);
+      const rows = byKey(contactRows(contact, outcome.result.warnings));
+      expect(rows.get('footSurface')!.display).toContain(surface === 'flat' ? '平らな面' : '0.30 m');
+      expect(rows.get('maxContactRadius')!.display.startsWith(`${(area.maxContactRadius * 1000).toFixed(1)} mm`)).toBe(true);
+      expect(rows.get('maxContactArea')!.si).toBe(`${(Math.PI * area.maxContactRadius ** 2).toFixed(5)} m²`);
+      expect(rows.get('maxFaceOverhang')!.display).toBe(`${(area.maxFaceOverhang * 1000).toFixed(1)} mm`);
+      expect(rows.get('maxFaceOverhang')!.label).toContain('面を切らずに');
+      expect(rows.get('warnings')!.display).toContain(WARNING_LABELS['contact-area-exceeds-face']);
+    }
+  });
+
   it('says why the leg model cannot run with the impulse model or the infinite-mass foot', () => {
     const outcome = runKick({ ...INITIAL_KICK_STATE, footModel: 'kinematic-wall' }, DEFAULT_PARAMETER_SET,
       withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
@@ -135,5 +153,14 @@ describe('contact model settings (P2-D1)', () => {
     const leg = withContactModel(compliant, 'compliant', 'driven-knee');
     expect(leg.legModel).toBe('driven-knee');
     expect(withContactModel(leg, 'impulse', 'none')).toEqual(IMPULSE_SIMULATION_SETTINGS);
+  });
+
+  it('adds the foot surface only for the area contact, and removes it when another model is chosen (P3-D1)', () => {
+    const area = withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', 'sphere');
+    expect(area).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'area', contactMaxTime: 0.05, legModel: 'free-knee', footSurface: 'sphere' });
+    expect(withContactModel(area, 'area', 'free-knee').footSurface).toBe('flat');
+    // 足の面の形の選択が残っていても、面接触以外の設定には入れない（Core が invalid-setting にするため）。
+    expect(withContactModel(area, 'compliant', 'none', 'sphere')).toEqual({ ...IMPULSE_SIMULATION_SETTINGS, contactModel: 'compliant', contactMaxTime: 0.05 });
+    expect(withContactModel(area, 'impulse', 'none', 'sphere')).toEqual(IMPULSE_SIMULATION_SETTINGS);
   });
 });

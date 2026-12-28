@@ -1,7 +1,7 @@
 // 接触の時間グラフ（P2-D1、AC-P2-06）：接触力と接近量の時間履歴を SVG の折れ線で描き、再生時刻の位置に縦線を出す。
 // 描画は表示だけで、物理の計算には影響しない。グラフのライブラリは使わない（ADR-0004）。
 import type { ContactHistory } from '@kick-dynamics/physics-core';
-import { approachChart, chartIndices, forceChart, valueRange, type ChartData } from '../simulation/contact-series';
+import { approachChart, chartIndices, contactRadiusChart, forceChart, valueRange, type ChartData } from '../simulation/contact-series';
 import { element, formatNumber, section } from './dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -86,7 +86,7 @@ export interface ContactChartPanel {
 export function createContactChartPanel(): ContactChartPanel {
   const body = element('div', {});
   const root = section('接触の時間履歴',
-    element('p', { class: 'hint' }, '有限時間の接触（05 §6.14）の接触力と接近量。時刻 0 が接触の開始です。接近量は足の面とボールの中心の接近で、ボールの変形ではありません。縦線は再生時刻です。'),
+    element('p', { class: 'hint' }, '有限時間の点接触（05 §6.14）・面接触（05 §6.16）の接触力と接近量。面接触では接触域の半径も描きます。時刻 0 が接触の開始です。接近量は足の面とボールの中心の接近で、ボールの変形ではありません。縦線は再生時刻です。'),
     body);
   root.hidden = true;
   let charts: Chart[] = [];
@@ -100,7 +100,8 @@ export function createContactChartPanel(): ContactChartPanel {
         return;
       }
       const indices = chartIndices(history);
-      charts = [createChart(forceChart(history, indices)), createChart(approachChart(history, indices))];
+      const radius = contactRadiusChart(history, indices);
+      charts = [forceChart(history, indices), approachChart(history, indices), ...(radius ? [radius] : [])].map(createChart);
       body.replaceChildren(...charts.map((c) => c.root));
     },
     setTime: (t) => {

@@ -4,9 +4,9 @@
 
 ## 0. 現在地
 
-> 2026-12-12 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
+> 2026-12-28 時点。段階が進んだら、この表を同じ変更で更新する（各段階の詳細は §3、成熟度は §6）。
 
-**いま：Phase 2 は完了（2026-12-12）**（[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)、[Phase 2a](reports/p2a-validation-report.md)・[Phase 2b 検証レポート](reports/p2b-validation-report.md)）。Lab の既定は有限時間の接触 ＋ 脚（ADR-0013）。操作モードの切り替え（U2）も完了。Phase 3（面接触・足形状）は仕様の範囲・段階・着手前の決定を承認済み（2026-12-17、[spec 007](../specs/007-area-contact/spec.md)、[tasks](../specs/007-area-contact/tasks.md)）。次は P3-A1（文献の確認）
+**いま：Phase 3（面接触・足形状）の締め**（[spec 007](../specs/007-area-contact/spec.md)、[tasks](../specs/007-area-contact/tasks.md)、[Phase 3 検証レポート](reports/p3-validation-report.md)）。平らな面・丸い面の面接触の実装、独立検証の照合、文献との比較、Lab での選択と表示まで終わった。残りは、既定の接触モデルの判断（P3-D2、[ADR-0015](decisions/0015-lab-default-after-area-contact.md) の案）と完了の確認（P3-D3）。足の部位の選択（3c）は保留。Phase 2 は完了（2026-12-12、[spec 005](../specs/005-finite-contact/spec.md)、[tasks](../specs/005-finite-contact/tasks.md)、[Phase 2a](reports/p2a-validation-report.md)・[Phase 2b 検証レポート](reports/p2b-validation-report.md)）。Lab の既定は有限時間の点接触 ＋ 脚（ADR-0013）のまま
 
 | 段階 | 状態 | 完了日 | 仕様・タスク |
 |---|---|---|---|
@@ -16,7 +16,7 @@
 | U2　操作モードの切り替え（W 打点・E 向き・Q 表示のみ） | 完了 | 2026-12-12 | [spec 006](../specs/006-tool-modes/spec.md)・[tasks](../specs/006-tool-modes/tasks.md) |
 | A1　空力の更新 | 完了 | 2026-11-25 | [spec 004](../specs/004-aero-update/spec.md)・[tasks](../specs/004-aero-update/tasks.md) |
 | Phase 2　点接触のばね・脚のモデル | 完了 | 2026-12-12 | [spec 005](../specs/005-finite-contact/spec.md)・[tasks](../specs/005-finite-contact/tasks.md) |
-| Phase 3　面接触・足形状 | 進行中（仕様の承認済み、P3-A0） | — | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
+| Phase 3　面接触・足形状 | 進行中（P3-D2 の判断待ち） | — | [spec 007](../specs/007-area-contact/spec.md)・[tasks](../specs/007-area-contact/tasks.md) |
 | Phase 4　高精度化と実測検証 | 未着手 | — | — |
 | Phase 5　ゲーム化 | 未着手 | — | — |
 

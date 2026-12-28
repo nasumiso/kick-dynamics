@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_KICK_STATE } from '../../src/kick/kick-state';
 import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
-import { approachChart, chartIndices, forceChart, MAX_CHART_POINTS, valueRange } from '../../src/simulation/contact-series';
+import { approachChart, chartIndices, contactRadiusChart, forceChart, MAX_CHART_POINTS, valueRange } from '../../src/simulation/contact-series';
 import { IMPULSE_SIMULATION_SETTINGS, runKick } from '../../src/simulation/run-kick';
 import { withContactModel } from '../../src/ui/settings-panel';
 
@@ -55,6 +55,17 @@ describe('contact chart series (P2-D1)', () => {
     expect(plotted('ankleForce')).toBe(fullMax(h.leg!.ankleForce));
     expect(plotted('normalForce')).toBe(Math.max(...h.normalForce));
     expect(Math.max(...approachChart(h, indices).series[0]!.values)).toBe(Math.max(...h.approach) * 1000);
+  });
+
+  it('adds the contact radius for the area contact only, and keeps its peak when thinning (P3-D1)', () => {
+    expect(contactRadiusChart(history('none').history)).toBeNull();
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', 'sphere'));
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { history: h, area } = outcome.result.contact!;
+    const chart = contactRadiusChart(h, chartIndices(h, 20))!;
+    expect(chart.unit).toBe('mm');
+    expect(Math.max(...chart.series[0]!.values)).toBe(area!.maxContactRadius * 1000);
+    expect(chart.series[0]!.values[0]).toBe(0); // 接触の開始では 0
   });
 
   it('keeps every sample when there are few, and includes 0 in the value range', () => {

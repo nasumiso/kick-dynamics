@@ -112,7 +112,7 @@ export function createKickPanel(initial: KickFormValues, onChange: (values: Kick
     roll.row,
     contactX.row,
     contactY.row,
-    element('p', { class: 'hint' }, '接触位置 (s_x, s_y) は足の甲（接触面）のどこでボールに当てるか。打点のモード（W）で、足の面の矢印（赤：つま先、緑：内側）か水色の四角をドラッグしても変えられます（足が動き、ボールとの接触点は動きません）。'),
+    element('p', { class: 'hint' }, '接触位置 (s_x, s_y) は足の甲（接触面）のどこでボールに当てるか。打点のモード（W）で、足の面の矢印（赤：つま先、緑：内側）か水色の四角をドラッグしても変えられます（足が動き、ボールとの接触点は動きません。面接触の丸い足の面では、ボールに当たる点も動きます）。'),
     element('label', { class: 'slider-row' }, element('span', { class: 'slider-label' }, '足モデル'), modelSelect),
     element('details', {}, element('summary', {}, '詳細：足の角速度 ω_A（ワールド座標、既定 0）'), ...spinRows.map((s) => s.row)),
     element('p', { class: 'hint' }, '足の速さ・方向は接触点での足の速度 v_A^p（05 §6.2）。範囲は試作用の暫定値です。'),

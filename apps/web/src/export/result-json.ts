@@ -3,6 +3,7 @@
 // Core の内部単位（SI）のまま出力する。出力した入力・パラメータ・設定で Core を再実行すると同じ結果が得られる（NFR-05・NFR-06）。
 // 版 2（P2-D1、04 §6、ADR-0006）：接触モデル contactModel と、有限時間の接触の結果 contact（時間履歴を含む）を加えた。
 // 瞬間衝突では contact が null、有限時間の接触では impact が null。
+// 版 3（P3-D1、04 §6、ADR-0006）：contactModel の値 'area' と、面接触の結果 contact.area・時間履歴 contact.history.area を加えた。
 import type {
   AreaHistory, ContactHistory, ContactModel, ContactResult, FlightEvent, ImpactResult, KickInput, KickMetrics, KickSimulationResult,
   KickWarning, LegHistory, ParameterSet, SimulationSettings,
@@ -10,7 +11,7 @@ import type {
 
 /** 出力の形式の名前と版（暫定）。形式を変えたら版を上げる。 */
 export const RESULT_SCHEMA = 'kickdynamics-result';
-export const RESULT_SCHEMA_VERSION = 2;
+export const RESULT_SCHEMA_VERSION = 3;
 
 /** 型付き配列の列を数値の配列にした形（JSON の中の時間履歴）。 */
 type NumberColumns<T> = { readonly [K in keyof T]: T[K] extends Float64Array ? number[] : never };

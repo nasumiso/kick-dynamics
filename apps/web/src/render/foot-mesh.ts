@@ -3,7 +3,7 @@
 //   +z_b（接触面）= 足の甲、−z_b = 足の裏、+x_b = つま先、−x_b = かかと、+y_b = 内側（右足とみなす。2026-11-14）。
 // 面ごとに色を分け、ラベルの左端にも同じ色の帯を付ける。
 // 物体座標の軸（x_b・y_b・z_b、原点は直方体の中心）も表示する。面は半透明にして、中の軸が見えるようにする。
-import type { FootParams } from '@kick-dynamics/physics-core';
+import type { FootParams, Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
 import { createTextLabel } from './text-label';
 
@@ -58,13 +58,34 @@ function createBodyAxes(lx: number, ly: number, lz: number): THREE.Group {
   return group;
 }
 
+/** 丸い面を描くときの、足の長さ・幅の方向の分割数（表示の値）。 */
+const SURFACE_SEGMENTS = [24, 12] as const;
+
+/**
+ * 足の形（表示用）。footSurfaceRadius が null なら直方体。値があれば、+z_b 面の各点を球面の高さ
+ * σ = s²/(R_f + √(R_f² − s²)) だけ下げて、面接触の丸い足の面（05 §6.16.1 の 3・§6.16.3）を描く。側面・裏は直方体のまま。
+ */
+export function createFootGeometry(dimensions: Vec3, footSurfaceRadius: number | null): THREE.BufferGeometry {
+  const [lx, ly, lz] = dimensions;
+  if (footSurfaceRadius === null) return new THREE.BoxGeometry(lx, ly, lz);
+  const geometry = new THREE.BoxGeometry(lx, ly, lz, ...SURFACE_SEGMENTS, 1);
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    if (position.getZ(i) <= 0) continue;
+    const s2 = position.getX(i) ** 2 + position.getY(i) ** 2;
+    position.setZ(i, lz / 2 - s2 / (footSurfaceRadius + Math.sqrt(footSurfaceRadius ** 2 - s2)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function createFootMesh(foot: FootParams): THREE.Mesh {
   const [lx, ly, lz] = foot.shape.dimensions;
   const material = (color: number): THREE.MeshStandardMaterial =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true, opacity: FACE_OPACITY, depthWrite: false });
   const side = material(FOOT_FACE_COLORS.side);
   // BoxGeometry の面の順：+x, −x, +y, −y, +z, −z
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), [
+  const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>(createFootGeometry(foot.shape.dimensions, null), [
     material(FOOT_FACE_COLORS.toe), side, material(FOOT_FACE_COLORS.inside), side,
     material(FOOT_FACE_COLORS.instep), material(FOOT_FACE_COLORS.sole),
   ]);
