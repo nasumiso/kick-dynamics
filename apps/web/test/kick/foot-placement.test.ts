@@ -4,9 +4,13 @@ import { quat, type Vec3 } from '@kick-dynamics/physics-core';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { fromThreeVector, toThreeQuaternion, toThreeVector } from '../../src/adapters/three-adapter';
-import { footPose } from '../../src/kick/foot-placement';
+import { footPose, footSurfaceRadiusOf } from '../../src/kick/foot-placement';
 import { INITIAL_KICK_STATE, toKickInput } from '../../src/kick/kick-state';
-import { WORKING_FOOT, WORKING_GEOMETRY } from '../../src/params/working-values';
+import { DEFAULT_PARAMETER_SET } from '../../src/params/default-parameter-set';
+import { createFootGeometry } from '../../src/render/foot-mesh';
+import { IMPULSE_SIMULATION_SETTINGS } from '../../src/simulation/run-kick';
+import { withContactModel } from '../../src/ui/settings-panel';
+import { WORKING_BALL, WORKING_FOOT, WORKING_GEOMETRY } from '../../src/params/working-values';
 import { anglesToDirection } from '../../src/units/direction';
 
 const TOL = 1e-12;
@@ -51,5 +55,57 @@ describe('initial foot pose with the display-only anatomical mapping (05 §5.2)'
     const instep = quat.rotate(pose.value.orientation, [0, 0, 1]);
     [0, -1, 0].forEach((x, i) => expect(Math.abs(toe[i]! - x)).toBeLessThanOrEqual(1e-12));
     [1, 0, 0].forEach((x, i) => expect(Math.abs(instep[i]! - x)).toBeLessThanOrEqual(1e-12));
+  });
+});
+
+describe('round foot surface of the area contact (05 §6.16.3, P3-D1)', () => {
+  const RF = 0.3;
+  const input = toKickInput({ ...INITIAL_KICK_STATE, footContactLocation: [0.06, -0.03] });
+
+  it('keeps the foot orientation, and puts the drawn round surface in contact with the ball at the hit point', () => {
+    const flat = footPose(input, WORKING_GEOMETRY);
+    const round = footPose(input, WORKING_GEOMETRY, RF);
+    if (!flat.ok || !round.ok) throw new Error('no pose');
+    expect(round.value.orientation).toEqual(flat.value.orientation);
+    expectAllClose(flat.value.hitDirection, input.contactDirection);
+    expectAllClose(flat.value.facePoint, flat.value.contactPoint);
+    // 描く球面の中心（足の物体座標で (0, 0, L_z/2 − R_f)）から見て、接触点は R_f、ボールの中心は R_f + R の距離にある。
+    const centre = quat.rotate(round.value.orientation, [0, 0, WORKING_FOOT.shape.dimensions[2] / 2 - RF]).map((x, i) => x + round.value.position[i]!);
+    const distance = (p: readonly number[]): number => Math.hypot(...p.map((x, i) => x - centre[i]!));
+    expectAllClose([distance(round.value.contactPoint)], [RF]);
+    expectAllClose([distance([0, WORKING_BALL.radius, 0])], [RF + WORKING_BALL.radius]);
+    // 接触点はボールの表面の、実際に当たる向きにある（入力の d の点ではない）。
+    expectAllClose(round.value.contactPoint, round.value.hitDirection.map((x, i) => x * WORKING_BALL.radius + [0, WORKING_BALL.radius, 0][i]!));
+    expect(Math.hypot(...round.value.hitDirection.map((x, i) => x - input.contactDirection[i]!))).toBeGreaterThan(0.1);
+  });
+
+  it('equals the flat foot when the hit point is the centre of the face', () => {
+    const centred = toKickInput(INITIAL_KICK_STATE);
+    const flat = footPose(centred, WORKING_GEOMETRY);
+    const round = footPose(centred, WORKING_GEOMETRY, RF);
+    if (!flat.ok || !round.ok) throw new Error('no pose');
+    expectAllClose(round.value.position, flat.value.position);
+    expectAllClose(round.value.hitDirection, flat.value.hitDirection);
+  });
+
+  it('uses the radius only for the area contact with the round surface', () => {
+    const radius = (...args: [Parameters<typeof withContactModel>[1], Parameters<typeof withContactModel>[3]]): number | null =>
+      footSurfaceRadiusOf(withContactModel(IMPULSE_SIMULATION_SETTINGS, args[0], 'none', args[1]), DEFAULT_PARAMETER_SET);
+    expect(radius('area', 'sphere')).toBe(DEFAULT_PARAMETER_SET.footSurfaceRadius.value);
+    expect(radius('area', 'flat')).toBeNull();
+    expect(radius('compliant', 'sphere')).toBeNull();
+    expect(radius('impulse', 'sphere')).toBeNull();
+  });
+
+  it('draws the +z_b face on the sphere and leaves the other faces of the box', () => {
+    const [lx, ly, lz] = WORKING_FOOT.shape.dimensions;
+    const position = createFootGeometry(WORKING_FOOT.shape.dimensions, RF).getAttribute('position');
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      expect(Math.abs(x)).toBeLessThanOrEqual(lx / 2 + 1e-7);
+      expect(Math.abs(y)).toBeLessThanOrEqual(ly / 2 + 1e-7);
+      // 頂点は Float32 なので 1e-7 m の幅で比べる。
+      if (z > -lz / 2 + 1e-6) expect(Math.abs(Math.hypot(x, y, z - (lz / 2 - RF)) - RF)).toBeLessThan(1e-7);
+    }
   });
 });

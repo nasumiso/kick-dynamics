@@ -383,6 +383,7 @@ table.results td.si {
 .overlay-toolbar button.active {
   opacity: 1;
   outline: 2px solid #ffd43b;
+}
 
 /* 接触の時間グラフ（P2-D1） */
 .chart-figure {

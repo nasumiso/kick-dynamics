@@ -2,7 +2,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { toThreeQuaternion, toThreeVector } from './adapters/three-adapter';
-import { footPose } from './kick/foot-placement';
+import { footPose, footSurfaceRadiusOf } from './kick/foot-placement';
 import { inputStatus } from './kick/input-status';
 import { applyFormValues, toFormValues } from './kick/kick-form';
 import { INITIAL_KICK_STATE, toKickInput, type KickState } from './kick/kick-state';
@@ -10,12 +10,13 @@ import { WORKING_BALL, WORKING_FOOT, WORKING_GEOMETRY } from './params/working-v
 import { createBallMesh } from './render/ball-mesh';
 import { createContactMarker, installContactPicker } from './render/contact-picker';
 import { addField, followSun } from './render/field';
-import { createFootMesh } from './render/foot-mesh';
+import { createFootGeometry, createFootMesh } from './render/foot-mesh';
+import { contactAreaAt, createContactAreaView } from './render/contact-area';
 import { createDisplayPanel, DEFAULT_DISPLAY_SETTINGS, type DisplaySettings } from './ui/display-panel';
 import { createSceneView } from './render/scene-view';
 import { createVelocityArrow, velocityArrowGeometry } from './render/velocity-arrow';
 import { createDirectionHandles } from './render/direction-handles';
-import { clampFaceLocation, createMoveHandles } from './render/move-handles';
+import { clampFaceLocation, createMoveHandles, footTravelRatio } from './render/move-handles';
 import { behindView } from './render/camera-presets';
 import { clampHitToRange, directionFromHit, directionTowardContact, hitOffset, limitDirection, onPadSide, padFrame, selectableHit } from './kick/contact-frame';
 import { KICK_INPUT_RANGES } from './kick/kick-state';
@@ -60,6 +61,17 @@ ball.add(marker);
 const foot = createFootMesh(WORKING_FOOT);
 view.scene.add(foot);
 const footAxes = foot.getObjectByName('foot-axes')!;
+/** いま描いている足の面の曲率半径（平らな面は null）。面接触の丸い足の面では、足の形も描き分ける（P3-D1、表示だけ）。 */
+let drawnSurfaceRadius: number | null = null;
+function showFootSurface(footSurfaceRadius: number | null): void {
+  if (footSurfaceRadius === drawnSurfaceRadius) return;
+  drawnSurfaceRadius = footSurfaceRadius;
+  foot.geometry.dispose();
+  foot.geometry = createFootGeometry(WORKING_FOOT.shape.dimensions, footSurfaceRadius);
+}
+// 面接触の接触域（表示だけ、P3-D1）：接触の再生中だけ、接触の履歴の円を描く。
+const contactArea = createContactAreaView();
+view.scene.add(contactArea.object);
 // 下腿（表示だけ、P2-D1）：脚のモデルの接触の再生中だけ、接触の履歴の姿勢で描く。
 const shank = createShankMesh(DEFAULT_PARAMETER_SET.shankLength.value!, DEFAULT_PARAMETER_SET.shankCenterOfMassRatio.value!);
 shank.visible = false;
@@ -175,29 +187,38 @@ function viewBehindFoot(): void {
   view.controls.update();
 }
 panel.append(createDisplayPanel(display, (next) => { display = next; render(); }, viewBehindFoot));
-panel.append(createSettingsPanel(settings, DEFAULT_PARAMETER_SET, (next) => { settings = next; }));
+panel.append(createSettingsPanel(settings, DEFAULT_PARAMETER_SET, (next) => {
+  settings = next;
+  render(); // 足の面の形で、足の置き方と入力の妥当性が変わる（05 §6.16.3）
+}));
 panel.append(createParameterPanel(DEFAULT_PARAMETER_SET));
 
 /** 入力の状態を 3D ビューとパネルに反映する。 */
 function render(): void {
-  contactPanel.show(kick.contactDirection);
-  // 足の配置（AC-03）：接触面の法線が接触法線と一致するように置く。
+  // 足の配置（AC-03）：接触面の法線が接触法線と一致するように置く（丸い足の面では 05 §6.16.3 の置き方）。
   const input = toKickInput(kick);
-  const status = inputStatus(input, WORKING_GEOMETRY);
+  const surfaceRadius = footSurfaceRadiusOf(settings, DEFAULT_PARAMETER_SET);
+  const status = inputStatus(input, WORKING_GEOMETRY, surfaceRadius);
+  const pose = footPose(input, WORKING_GEOMETRY, surfaceRadius);
+  // ボールに実際に当たる向き。丸い足の面で打点が面の中心にないときだけ、入力の d と違う。
+  const offCenter = surfaceRadius !== null && Math.hypot(...kick.footContactLocation) > 0;
+  const hit = offCenter && pose.ok ? pose.value.hitDirection : kick.contactDirection;
+  contactPanel.show(kick.contactDirection, offCenter ? hit : null);
   kickPanel.showStatus(status.message, status.ok);
   // 再生中・再生後は、接触点と足を入力時のボール（原点で静止）を前提に置けないため表示しない。
   const atRest = clock === null;
-  toThreeVector(kick.contactDirection, marker.position).multiplyScalar(radius);
+  toThreeVector(hit, marker.position).multiplyScalar(radius);
   marker.visible = atRest;
   // 足の速度 v_A^p の矢印（入力の確認用）。ボールは原点で静止している前提で接触点を求める。
-  const arrow = atRest ? velocityArrowGeometry([0, radius, 0], radius, kick.contactDirection, input.footContactPointVelocity) : null;
+  const arrow = atRest ? velocityArrowGeometry([0, radius, 0], radius, hit, input.footContactPointVelocity) : null;
   velocityArrow.update(arrow);
   directionHandles.setInteractive(grabbableHandles(toolMode).rotateGizmo);
   directionHandles.update(arrow ? { contact: arrow.origin, d: kick.contactDirection, angles: footAngles(kick) } : null);
   showHitPad(atRest);
-  const pose = footPose(input, WORKING_GEOMETRY);
   foot.visible = display.foot && atRest && pose.ok;
   shank.visible = false;
+  contactArea.update(null);
+  if (atRest) showFootSurface(surfaceRadius);
   if (atRest && pose.ok) {
     toThreeVector(pose.value.position, foot.position);
     toThreeQuaternion(pose.value.orientation, foot.quaternion);
@@ -205,7 +226,7 @@ function render(): void {
   // 打点のモードでは、足の物体座標の軸（同じ色の矢印）を隠し、移動ハンドルと見分けやすくする（表示だけ）。
   footAxes.visible = !grabbableHandles(toolMode).moveHandle;
   moveHandles.update(atRest && pose.ok && grabbableHandles(toolMode).moveHandle
-    ? { contact: pose.value.contactPoint, orientation: pose.value.orientation, faceLocation: kick.footContactLocation, dimensions: WORKING_FOOT.shape.dimensions }
+    ? { contact: pose.value.facePoint, travelRatio: footTravelRatio(radius, surfaceRadius), orientation: pose.value.orientation, faceLocation: kick.footContactLocation, dimensions: WORKING_FOOT.shape.dimensions }
     : null);
   if (clock !== null) showContactBodies(clock.t);
   updatePreviousTrajectory();
@@ -219,7 +240,10 @@ function showContactBodies(t: number): void {
   const contact = lastResult?.contact ?? null;
   const inContact = contact !== null && t < contact.duration;
   foot.visible = display.foot && inContact;
+  // 足の面の形は、いまの設定ではなく、再生している結果に合わせる（設定の変更は次のキックから）。
+  if (contact !== null) showFootSurface(contact.area?.footSurfaceRadius ?? null);
   if (inContact) applySampledPose(foot, contactFootSamples(contact.history), t);
+  contactArea.update(inContact ? contactAreaAt(contact.history, t) : null);
   const shankSamples = inContact ? contactShankSamples(contact.history) : null;
   shank.visible = display.foot && shankSamples !== null;
   if (shankSamples) applySampledPose(shank, shankSamples, t);

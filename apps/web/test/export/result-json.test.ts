@@ -1,6 +1,7 @@
 // T1.5-06：結果の出力（AC-14）。出力した JSON を読み戻し、その入力・パラメータ・設定で Core を再実行すると、
 // 同じ結果（軌道の全配列がビット単位で一致、衝突・測定値・警告も一致）になること（往復テスト、VER-S01）。
 // 版 2（P2-D1）：有限時間の接触（脚なし・脚あり）でも、接触の結果と時間履歴の全列が一致すること。
+// 版 3（P3-D1）：面接触（平らな面・丸い面）でも、面接触の列を含めて一致すること。
 import { simulateKick, type KickInput, type ParameterSet, type SimulationSettings } from '@kick-dynamics/physics-core';
 import { describe, expect, it } from 'vitest';
 import { RESULT_SCHEMA, RESULT_SCHEMA_VERSION, resultFileName, toResultJson, type ResultFile } from '../../src/export/result-json';
@@ -28,6 +29,8 @@ const cases: Array<[string, (typeof states)[number], SimulationSettings]> = [
   ['compliant, kinematic wall', states[2]!, COMPLIANT],
   ['compliant, free knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee')],
   ['compliant, driven knee', INITIAL_KICK_STATE, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'driven-knee')],
+  ['area, flat, no leg', states[1]!, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'none')],
+  ['area, sphere, free knee', { ...INITIAL_KICK_STATE, footContactLocation: [0.02, -0.01] as const }, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee', 'sphere')],
 ];
 
 describe('result file (AC-14)', () => {
@@ -89,17 +92,23 @@ describe('result file (AC-14)', () => {
           expect(Float64Array.from((jsonHistory.leg as unknown as Record<string, number[]>)[key]!), `leg.${key}`).toEqual(plusZero(column));
         }
       }
+      if (area && jsonHistory.area) {
+        for (const [key, column] of Object.entries(area)) {
+          expect(Float64Array.from((jsonHistory.area as unknown as Record<string, number[]>)[key]!), `area.${key}`).toEqual(plusZero(column));
+        }
+      }
     });
   }
 
-  it('writes every column of the contact history, including the leg columns (schema version 2)', () => {
-    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'compliant', 'free-knee'));
+  it('writes every column of the contact history, including the leg and area columns (schema version 3)', () => {
+    const outcome = runKick(INITIAL_KICK_STATE, DEFAULT_PARAMETER_SET, withContactModel(IMPULSE_SIMULATION_SETTINGS, 'area', 'free-knee'));
     if (!outcome.ok) throw new Error(outcome.reason);
     const file = JSON.parse(toResultJson(outcome.result, new Date(0))) as ResultFile;
-    expect(file.schemaVersion).toBe(2);
+    expect(file.schemaVersion).toBe(3);
     const history = outcome.result.contact!.history;
     expect(Object.keys(file.result.contact!.history).sort()).toEqual([...Object.keys(history), 'sampleCount'].sort());
     expect(Object.keys(file.result.contact!.history.leg!).sort()).toEqual(Object.keys(history.leg!).sort());
+    expect(Object.keys(file.result.contact!.history.area!).sort()).toEqual(Object.keys(history.area!).sort());
   });
 
   it('names the file after the export time', () => {

@@ -24,7 +24,7 @@ export const MAX_CHART_POINTS = 600;
 
 /**
  * 描画に使うサンプルの添字。等間隔に間引き、最初と最後のサンプルと、グラフに描く各系列（法線力、接線力の大きさ、
- * 足首の力の大きさ、接近量）の最大のサンプルは必ず含める（グラフの山が間引きで低く見えないように）。
+ * 足首の力の大きさ、接近量、接触域の半径）の最大のサンプルは必ず含める（グラフの山が間引きで低く見えないように）。
  */
 export function chartIndices(h: ContactHistory, maxPoints = MAX_CHART_POINTS): number[] {
   const n = h.time.length;
@@ -37,6 +37,8 @@ export function chartIndices(h: ContactHistory, maxPoints = MAX_CHART_POINTS): n
   keep.add(argmax(n, (i) => h.approach[i]!));
   const leg = h.leg;
   if (leg) keep.add(argmax(n, (i) => magnitude(leg.ankleForce, i)));
+  const area = h.area;
+  if (area) keep.add(argmax(n, (i) => area.contactRadius[i]!));
   return [...keep].sort((a, b) => a - b);
 }
 
@@ -74,6 +76,17 @@ export function approachChart(h: ContactHistory, indices = chartIndices(h)): Cha
     key: 'approach', title: '接近量 δ（足の面とボールの中心の接近。ボールの変形ではない）', unit: 'mm',
     time: indices.map((i) => h.time[i]! * 1000),
     series: [{ key: 'approach', label: '接近量 δ', values: indices.map((i) => h.approach[i]! * 1000) }],
+  };
+}
+
+/** 接触域の半径 a のグラフ（面接触だけ、05 §6.16.7）。面接触でなければ null。単位 mm。 */
+export function contactRadiusChart(h: ContactHistory, indices = chartIndices(h)): ChartData | null {
+  const area = h.area;
+  if (!area) return null;
+  return {
+    key: 'contact-radius', title: '接触域の半径 a（足の面を切らない円）', unit: 'mm',
+    time: indices.map((i) => h.time[i]! * 1000),
+    series: [{ key: 'contactRadius', label: '接触域の半径 a', values: indices.map((i) => area.contactRadius[i]! * 1000) }],
   };
 }
 

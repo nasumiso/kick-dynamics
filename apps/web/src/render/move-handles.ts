@@ -12,8 +12,10 @@ import { OVERLAY_RENDER_ORDER } from './velocity-arrow';
 export type MoveHandleKind = 'x' | 'y' | 'plane';
 
 export interface MoveHandleState {
-  /** ボールとの接触点 p（ワールド座標 m） */
+  /** 足の接触面（平面）の上の (s_x, s_y) の点（ワールド座標 m）。平らな面ではボールとの接触点と同じ */
   readonly contact: Vec3;
+  /** 足の移動量と (s_x, s_y) の変化量の比（footTravelRatio） */
+  readonly travelRatio: number;
   /** 足の姿勢（物体座標 → ワールド） */
   readonly orientation: Quat;
   /** 今の (s_x, s_y) m */
@@ -32,9 +34,17 @@ export function axisDragDistance(delta: readonly [number, number], pxPerMeter: r
   return (delta[0] * pxPerMeter[0] + delta[1] * pxPerMeter[1]) / j2;
 }
 
-/** 足を接触面に沿って (dx, dy) m 動かしたときの (s_x, s_y)：s − (dx, dy)（spec 006 §4 の (a)）。 */
-export function moveFoot(start: readonly [number, number], dx: number, dy: number): [number, number] {
-  return [start[0] - dx, start[1] - dy];
+/**
+ * (s_x, s_y) を 1 だけ変えたときに、足が接触面に沿って動く量。平らな面では 1（ボールとの接触点は動かない）。
+ * 丸い面（05 §6.16.3）では、ボールに当たる点も動くため、x_A = x_B − (P + R e) の面内の成分から 1 + R/R_f になる。
+ */
+export function footTravelRatio(ballRadius: number, footSurfaceRadius: number | null): number {
+  return footSurfaceRadius === null ? 1 : 1 + ballRadius / footSurfaceRadius;
+}
+
+/** 足を接触面に沿って (dx, dy) m 動かしたときの (s_x, s_y)：s − (dx, dy)/travelRatio（spec 006 §4 の (a)）。 */
+export function moveFoot(start: readonly [number, number], dx: number, dy: number, travelRatio = 1): [number, number] {
+  return [start[0] - dx / travelRatio, start[1] - dy / travelRatio];
 }
 
 /**
@@ -243,11 +253,11 @@ export function createMoveHandles({ dom, camera, onDrag }: MoveHandleOptions): M
         if (!p || !drag.grabPoint) return;
         const { x, y } = axes(state);
         const move = p.sub(drag.grabPoint);
-        onDrag(moveFoot(drag.start, move.dot(x), move.dot(y)));
+        onDrag(moveFoot(drag.start, move.dot(x), move.dot(y), state.travelRatio));
         return;
       }
       const distance = axisDragDistance([event.clientX - drag.startX, event.clientY - drag.startY], drag.pxPerMeter);
-      onDrag(drag.kind === 'x' ? moveFoot(drag.start, distance, 0) : moveFoot(drag.start, 0, distance));
+      onDrag(drag.kind === 'x' ? moveFoot(drag.start, distance, 0, state.travelRatio) : moveFoot(drag.start, 0, distance, state.travelRatio));
       return;
     }
     const kind = pick(event)?.kind ?? null;

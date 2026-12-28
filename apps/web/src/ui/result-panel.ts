@@ -32,7 +32,7 @@ export function createResultPanel(): ResultPanel {
         ? [element('h3', {}, '衝突診断（瞬間衝突）'), table(diagnosticsRows(result.impact, result.warnings), 'diagnostics')]
         : []),
       ...(result.contact !== null
-        ? [element('h3', {}, `接触の診断（有限時間の接触、${result.contact.leg ? '脚のモデルあり、05 §6.15' : '05 §6.14'}）`),
+        ? [element('h3', {}, `接触の診断（${result.contact.area ? '面接触、05 §6.16' : '有限時間の点接触、05 §6.14'}${result.contact.leg ? '、脚のモデルあり、05 §6.15' : ''}）`),
           table(contactRows(result.contact, result.warnings), 'contact-diagnostics')]
         : []),
       element('p', { class: 'hint' }, `モデルの版 ${result.modelVersion}。`),

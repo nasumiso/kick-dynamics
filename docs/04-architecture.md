@@ -1,6 +1,6 @@
 # 04 アーキテクチャ
 
-> 状態：初版・草案（2026-10-18）。Phase 2（有限時間の接触・脚のモデル・Lab の接触の表示・結果の JSON 版 2）まで反映（2026-12-12）。本書はアーキテクチャ・パッケージ構成・依存ルール・Core API 草案の正本です。数式は [05-physics-model.md](05-physics-model.md) を参照し、ここには複製しません。
+> 状態：初版・草案（2026-10-18）。Phase 2（有限時間の接触・脚のモデル・Lab の接触の表示・結果の JSON 版 2）と、Phase 3 の面接触（Lab の選択・表示、結果の JSON 版 3）まで反映（2026-12-28）。本書はアーキテクチャ・パッケージ構成・依存ルール・Core API 草案の正本です。数式は [05-physics-model.md](05-physics-model.md) を参照し、ここには複製しません。
 
 ## 1. 原則
 
@@ -205,7 +205,7 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **警告**：`warnings` は衝突の警告（`ImpactWarning`）を `{ stage: 'impact', code }` として並べたもの。
   - **`computeMetrics`**：軌道のサンプル 0 から打ち出しの値を求める。P-27 が未決定ならスピン成分を `null` とする。
 - 有限時間の点接触（Phase 2a、05 §6.14、P2-A2 で決定、2026-11-26。名前と細部は P2-B2 で決める）：
-  - **選び方**：`SimulationSettings` に `contactModel?: 'impulse' | 'compliant'`（省略は `impulse`）と、`compliant` のときの接触の最大時間 `contactMaxTime`（$T_c$、05 §10.3）を加える。足のモデル（`KickInput.footModel`）はそのまま使う。Lab の既定は、P2-D2（2026-12-12、ADR-0013）で `compliant` ＋ 脚のモデル `free-knee`（$T_c$ = 0.05 s、仮置き）にした。Core の API の既定（省略は `impulse`）は変えていない。
+  - **選び方**：`SimulationSettings` に `contactModel?: 'impulse' | 'compliant'`（省略は `impulse`）と、`compliant` のときの接触の最大時間 `contactMaxTime`（$T_c$、05 §10.3）を加える。足のモデル（`KickInput.footModel`）はそのまま使う。Lab の既定は、P2-D2（2026-12-12、ADR-0013）で `compliant` ＋ 脚のモデル `free-knee`（$T_c$ = 0.05 s、仮置き）にした（今の既定は下の面接触、ADR-0015）。Core の API の既定（省略は `impulse`）は変えていない。
   - **パラメータ**：`ParameterSet` に P-30（$\Delta P$）・P-31（$c$）・P-32（$v_s$）・P-33（$\Delta t_c$）を加える。`compliant` では P-07（$e$）を要求しない。範囲は 05 §10.3。
   - **段階 API**：`solveCompliantContact(setup: ImpactSetup, params: CompliantContactParameters, model: FootModel): SimResult<ContactResult>`（`packages/physics-core/src/contact/compliant.ts`。案の名前 `solveContact` は瞬間衝突の共通ソルバーと重なるため変えた、P2-B2）。入力は瞬間衝突と同じ衝突直前状態（`buildImpactSetup`）。入力の検証は `solveImpact` と同じく、ボール・足の姿勢のノルムが 0 または有限でなければ `invalid-input`。ステップ数 $T_c/\Delta t_c$ の上限（05 §10.3）は、パイプラインを通さない段階の API でも確かめて `invalid-setting` を返す（どちらも 2026-12-05、PR #34 のレビュー）。
   - **`ContactResult`**：`duration`（$t_c$）、`endReason`（`'force-zero' | 'separation'`）、`maxApproach` と時刻、`peakNormalForce` と時刻、`impulse`、`effectiveRestitution`（$e^{*}$）、`ballAfter`・`footAfter`、`energy`（05 §6.14.7 のエネルギーの収支。無限質量の足で $\boldsymbol\omega_A \ne \mathbf 0$ なら null）、`minVerticalForce`、`warnings`（`ground-push`）、`history`。
@@ -224,14 +224,14 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **警告**：`ContactWarning` に `ankle-gap`・`ankle-large-rotation` を加える（05 §6.15.6）。
   - **結果の JSON**：`contact.leg`（`LegContactResult`）と、履歴の脚の列 `contact.history.leg`（`LegHistory` の各列を数値の配列にしたもの、脚なしでは null）を、`schemaVersion` 2 の中に含めた（P2-D1）。
 - 面接触（Phase 3、05 §6.16。P3-A2 で決定、2026-12-19。名前と細部は P3-B2・P3-C2 で決める）：
-  - **選び方**：`contactModel` に `'area'` を加える。`SimulationSettings` に `footSurface?: 'flat' | 'sphere'`（省略は `flat`）を加え、`sphere` は `area` のときだけ受け付ける（それ以外は `invalid-setting`）。`contactMaxTime` は `compliant` と同じ。`legModel` の `none` 以外は `compliant` または `area` と有限質量の足のときだけ受け付ける。Lab の既定は P3-D2 まで変えない（spec 007 §7 の 8）。
+  - **選び方**：`contactModel` に `'area'` を加える。`SimulationSettings` に `footSurface?: 'flat' | 'sphere'`（省略は `flat`）を加え、`sphere` は `area` のときだけ受け付ける（それ以外は `invalid-setting`）。`contactMaxTime` は `compliant` と同じ。`legModel` の `none` 以外は `compliant` または `area` と有限質量の足のときだけ受け付ける。Lab の既定は、P3-D2（2026-12-28、ADR-0015）で `area`・`flat` ＋ `free-knee` にした。
   - **パラメータ**：`area` は `compliant` と同じ P-30〜P-33 を使い、P-07（$e$）を要求しない。`sphere` のときだけ P-45（$R_f$、`ParameterSet.footSurfaceRadius`）を要求する。範囲は 05 §10.3。
   - **段階 API**：衝突直前の状態は、`flat` では `buildImpactSetup` のまま。`sphere` では 05 §6.16.3 の置き方をする `buildCurvedImpactSetup(input, params, footSurfaceRadius)`（`contact/setup.ts`、P3-C2 で実装、2026-12-20）。$R_f$ の範囲は `footSurfaceRadiusLowerBounds`（`contact/compliant.ts`）で、一括計算と `solveAreaContact` の両方で確かめる。接触の積分は `solveAreaContact(setup, params: AreaContactParameters, model)`（`contact/compliant.ts`。P3-B2 で 3a を実装、2026-12-19）。`AreaContactParameters` は `CompliantContactParameters` に `surface` と `footSurfaceRadius`（`sphere` のとき）を加えたもの。`solveCompliantContact` と同じ積分の関数を使い、幾何と法線の力だけを入れ替える。`compliant` の結果を変えない（VER-P16）。
   - **`ContactResult`**：`area: AreaContactResult | null` を加える（`compliant` では null）。`AreaContactResult`：`surface`（`'flat' | 'sphere'`）、`footSurfaceRadius`（`flat` では null）、`maxContactRadius` と時刻、`maxFaceOverhang`（はみ出しがなければ 0）。`maxApproach` は $h$、`energy` の残ったばねのエネルギーは $\Delta P\,V(h(t_c))$（05 §6.16.7）。
   - **`ContactHistory`**：`area: AreaHistory | null`。`AreaHistory`：`contactRadius`（N、$a$）、`normal`（3N、$\mathbf e$）。`approach` は $h$、`contactPoint` は $\mathbf p$。
   - **警告**：`ContactWarning` に `contact-area-exceeds-face` を加える（05 §6.16.6）。エラーの種類は増やさない（$h \ge R$ は `contact-unstable`）。
-  - **結果の JSON**：`contact.area` と `contact.history.area`（`AreaHistory` の各列を数値の配列にしたもの）を加えた（P3-B2、2026-12-19。`compliant` では両方 null）。`schemaVersion` を上げるかは P3-D1 で ADR-0006 に従って決める（未決定）。
-  - **`MODEL_VERSION`**：`impulse`・`compliant` の結果は変わらないので、`area` を加えるだけでは上げない。Lab の既定を変えるかは P3-D2（ADR-0008）。
+  - **結果の JSON**：`contact.area` と `contact.history.area`（`AreaHistory` の各列を数値の配列にしたもの）を加えた（P3-B2、2026-12-19。`compliant` では両方 null）。P3-D1（2026-12-28）で `schemaVersion` を 3 に上げた（ADR-0006 の改定）。
+  - **`MODEL_VERSION`**：`impulse`・`compliant` の結果は変わらないので、`area` を加えた P3-B2 では上げず、Lab の既定にした P3-D2（2026-12-28）で `0.4.0` に上げた（ADR-0008・ADR-0015）。
   - **計算量**：閉じた式（平方根と四則演算が数回増えるだけ）なので、`compliant` と同じ程度の見込み。P3-B2 で計測する（spec 007 §7 の 9、OQ-18）。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
@@ -249,6 +249,7 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
 - Phase 1 の衝突は瞬間的なため、衝突の瞬間に「接触している時間」は存在しない。衝突前の足の接近アニメーションを表示する場合、それは**演出であり物理計算に影響しない**ことを UI で区別する（表示方法は未決定）。
 - **有限時間の接触の再生**（P2-D1、2026-12-06）：再生の時間軸は時刻 0（接触の開始）から軌道の最後まで。$0 \le t < t_c$ はボール・足・下腿を接触の履歴（`ContactHistory`）から、$t \ge t_c$ はボールを軌道から補間する（$t_c$ で両者は同じ状態）。接触中（約 7 ms）は、通常の再生速度とは別の「接触中の再生速度」（1/100・1/300・1/1000 倍、または通常と同じ。既定 1/300 倍で約 2 s）で再生クロックを進める。表示だけの値で、計算結果は変わらない（VER-S04 と同じ考え方）。接触の後の足・下腿は計算していないため描かない。下腿は長さ $l_S$（P-35）の円柱で描くが、太さは表示上の仮の値（物理の下腿は形を持たない、05 §6.15.2）。
 - **接触の時間グラフ**（P2-D1）：法線力 $F_n$、接線力の大きさ、脚があれば足首の力の大きさ（N）と、接近量 $\delta$（mm）を SVG の折れ線で描き、再生時刻に縦線を出す。描画は最大 600 点に間引くが、最初・最後と $F_n$・$\delta$ の最大のサンプルは残す。接近量はボールの変形として表示しない（spec 005 §4.7、AC-P2-06）。
+- **面接触の表示**（P3-D1、2026-12-28）：接触の再生中（$0 \le t < t_c$）だけ、作用点 $\mathbf p$ を中心とし法線 $\mathbf e$ に垂直な半径 $a$ の円を、接触の履歴から補間して描く。円は足の面で切らない（05 §6.16.6 の計算と同じ）。時間グラフに $a$（mm）を加える。丸い足の面（`sphere`）では、足の $+z_b$ 面を球面で描き、足の配置と入力の妥当性を `buildCurvedImpactSetup` で求める。打点が面の中心にないとき、接触点の印と矢印は実際に当たる点に置く（打点パッドと $\mathbf d$ の表示は入力のまま、05 §6.16.3）。
 - **前回の軌道の重ね描き**（FR-22 の最小版、P2-D1、2026-12-06）：いま再生している結果ではない、最も新しい成功したキックの軌道 1 本を、薄い紫の破線で重ねる（再生中は 1 つ前の成功、初期位置に戻した後・キックが失敗した後は最も新しい成功）。表示の設定で ON/OFF（既定 ON）。表示だけで、`Trajectory` と結果の JSON には影響しない。軌道（$t_c$ 以降）だけを描き、接触中のボールの移動は描かない。重ねる軌道が変わるたびに、前の線のジオメトリとマテリアルを解放する。
 - **キックが失敗したとき**（P2-D1）：前回の再生の状態（再生クロック・結果・軌道の表示とその GPU の資源）を捨て、ボールを初期位置に戻す。結果パネル・グラフを消したのに前回の軌道が再生され続けないようにする。
 - 実行スレッド：Phase 1 はメインスレッドで計算する（決定、2026-10-21、[OQ-18](research/references-and-open-questions.md)、[ADR-0007](decisions/0007-main-thread-simulation.md)。下の計測にもとづく）。`Trajectory` を型付き配列にしておくと Worker からの転送が容易になる。
@@ -261,6 +262,7 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - 条件ごとの表は tasks T1.5-07 にある。
   - 測っていないもの（T1.5-07）：描画、DOM の更新、結果の JSON への変換。
   - **有限時間の接触**（P2-D1、2026-12-06）：Lab の既定の入力・パラメータで、一括計算 1 回を計測した。ヘッドレス Chrome 158（Apple M1、Vite の開発サーバーのページ、ウォームアップ 1 回の後 30 回）で、中央値／最大は、瞬間衝突 3.7／10.3 ms、有限時間の接触（脚なし）23.9／34.0 ms、脚あり・膝は自由 53.0／57.7 ms、膝を動かす 54.8／59.6 ms。最初の 1 回は 13〜61 ms。いずれも NFR-08 の仮置きの目標（100 ms）の中で、メインスレッドのまま（ADR-0007）。結果の JSON への変換は、別に 23〜48 ms かかる（保存の操作のときだけ）。計測は使い捨てのスクリプト（Playwright は npx のキャッシュのもので、プロジェクトの依存には加えていない）。描画・DOM の更新は測っていない。
+  - **面接触**（P3-D1、2026-12-28）：同じ方法（ウォームアップ 1 回の後 30 回）を、クラウドのコンテナのヘッドレス Chromium 159（Intel Xeon 2.1 GHz）で計測した。中央値／最大は、脚なしで点接触 43／64 ms、平らな面 43／61 ms、丸い面 60／76 ms。脚あり（膝は自由）で点接触 98／158 ms、平らな面 107／130 ms、丸い面 120／131 ms。NFR-08 の参照の環境（Apple M1、Chrome）ではないので、100 ms との比較には使わない。点接触に対する比は、脚ありで平らな面 約 1.1 倍、丸い面 約 1.2 倍。参照の環境のブラウザでは未計測（Node の値は [Phase 3 検証レポート](reports/p3-validation-report.md) §6）。
 - 将来のゲームでリアルタイムに逐次計算する場合は、固定刻みのアキュムレータ方式（描画フレームごとに必要な数だけ固定刻みで進める）を候補とする。
 
 ## 8. 座標系と単位の境界

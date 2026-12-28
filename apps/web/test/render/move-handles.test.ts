@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { footPose } from '../../src/kick/foot-placement';
 import { INITIAL_KICK_STATE, toKickInput } from '../../src/kick/kick-state';
 import { WORKING_FOOT, WORKING_GEOMETRY } from '../../src/params/working-values';
-import { axisDragDistance, clampFaceLocation, moveFoot } from '../../src/render/move-handles';
+import { axisDragDistance, clampFaceLocation, footTravelRatio, moveFoot } from '../../src/render/move-handles';
 
 const dims = WORKING_FOOT.shape.dimensions;
 
@@ -44,5 +44,24 @@ describe('move handle (spec 006 §4)', () => {
     expect(move.dot(axis([1, 0, 0]))).toBeCloseTo(-0.03, 12);
     expect(move.dot(axis([0, 1, 0]))).toBeCloseTo(0.01, 12);
     expect(move.dot(axis([0, 0, 1]))).toBeCloseTo(0, 12);
+  });
+
+  it('follows the mouse on the round foot surface: the foot moves by travelRatio per unit of face location (P3-D1)', () => {
+    const RF = 0.3;
+    const pose = (s: readonly [number, number]) => {
+      const p = footPose(toKickInput({ ...INITIAL_KICK_STATE, footContactLocation: s }), WORKING_GEOMETRY, RF);
+      if (!p.ok) throw new Error(p.error.message);
+      return p.value;
+    };
+    const ratio = footTravelRatio(WORKING_GEOMETRY.ball.radius, RF);
+    const start = [0.03, 0.01] as const;
+    const delta = [0.02, -0.015] as const;
+    const before = pose(start);
+    const after = pose(moveFoot(start, delta[0], delta[1], ratio));
+    const q = new THREE.Quaternion(...before.orientation);
+    const moved = new THREE.Vector3(...after.position).sub(new THREE.Vector3(...before.position));
+    expect(moved.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(q))).toBeCloseTo(delta[0], 12);
+    expect(moved.dot(new THREE.Vector3(0, 1, 0).applyQuaternion(q))).toBeCloseTo(delta[1], 12);
+    expect(footTravelRatio(WORKING_GEOMETRY.ball.radius, null)).toBe(1);
   });
 });
