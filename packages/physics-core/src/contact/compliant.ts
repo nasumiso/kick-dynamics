@@ -13,6 +13,8 @@
 // - 面接触（05 §6.16、Phase 3、ADR-0014）：solveAreaContact。法線の弾性の力を ΔP π a²（重なりの体積 V の勾配）に置き換え、
 //   はみ出し・接触域の大きさを記録する。積分・終わり・摩擦は同じ。solveCompliantContact の計算は変えない（VER-P16）。
 //   足の面は 'flat'（3a）と 'sphere'（3b、半径 R_f の球面の一部。衝突直前の状態は buildCurvedImpactSetup、05 §6.16.3）。
+// - 実測にもとづく足の形（05 §6.17、ADR-0018）：surface 'foot'。重なりの体積 V の勾配を足の形から求め（foot-shape.ts）、V は状態と一緒に
+//   積分する。衝突直前の状態は buildFootPartImpactSetup。
 import { inertiaWorld, kineticEnergy, type MassProperties } from '../bodies/dynamics';
 import type { BallParams, FootParams, RigidBodyState } from '../bodies/types';
 import { isSymmetricPositiveDefinite, validateBall, validateFoot, validateFootDimensions } from '../bodies/validate';
@@ -23,6 +25,7 @@ import {
 } from '../math/quat';
 import { add, addScaled, cross, dot, length, scale, sub, UNIT_Y, UNIT_Z, ZERO, type Vec3 } from '../math/vec3';
 import { fail, ok, type SimResult } from '../result';
+import { footOverlap, overlapVolume, prepareFootShape, type FootShapeModel, type FootShapeParams } from './foot-shape';
 import type { FootModel, ImpactSetup } from './types';
 import { isFiniteSetup, pointVelocity } from './solver';
 
@@ -50,15 +53,23 @@ export interface CompliantContactParameters {
   readonly leg?: LegParameters;
 }
 
-/** 面接触の足の面の形（05 §6.16.1 の 3）。'flat' は 3a、'sphere' は 3b（半径 R_f、P-45）。 */
-export type FootSurface = 'flat' | 'sphere';
+/** 面接触の足の面の形。'flat'（05 §6.16、3a）、'sphere'（3b、半径 R_f、P-45）、'foot'（実測にもとづく足の形、05 §6.17）。 */
+export type FootSurface = 'flat' | 'sphere' | 'foot';
 
 /** 面接触の係数（05 §6.16）。有限時間の接触と同じ係数に、足の面の形を加える。 */
 export interface AreaContactParameters extends CompliantContactParameters {
   readonly surface: FootSurface;
   /** R_f m（P-45）。'sphere' のときに要求する。範囲は minimumFootSurfaceRadius（05 §10.3） */
   readonly footSurfaceRadius?: number;
+  /** 足の形の寸法（P-46〜P-48）。'foot' のときに要求する */
+  readonly footShape?: FootShapeParams;
+  /** N_ψ：重なりの積分の分割数（P-51、05 §6.17.3）。'foot' のときに要求する。MIN_OVERLAP_AZIMUTHS〜MAX_OVERLAP_AZIMUTHS の偶数 */
+  readonly overlapAzimuths?: number;
 }
+
+/** N_ψ（P-51）の範囲（05 §10.3、仮置き）。 */
+export const MIN_OVERLAP_AZIMUTHS = 8;
+export const MAX_OVERLAP_AZIMUTHS = 4096;
 
 /**
  * R_f の下限（05 §10.3）：R_f > R かつ R_f ≥ (h_d² + L_z²)/(2L_z)（h_d は足の面の対角線の半分。球面が面の角で厚さ L_z より下がらない）。
@@ -136,8 +147,12 @@ export interface ContactHistory {
 
 /** 面接触の時間履歴（05 §6.16.7）。 */
 export interface AreaHistory {
-  /** a m（交わりの円の半径。接触面積は π a²） */
-  readonly contactRadius: Float64Array;
+  /** a m（交わりの円の半径。接触面積は π a²）。'foot' では円にならないので null */
+  readonly contactRadius: Float64Array | null;
+  /** A m²：重なりの e に垂直な面への射影の面積（'flat'・'sphere' では π a²、05 §6.17.2） */
+  readonly projectedArea: Float64Array;
+  /** V m³：ボールの球と足の形の重なりの体積（'foot' では時間積分した値、05 §6.17.2） */
+  readonly overlapVolume: Float64Array;
   /** 法線 e（足 → ボール）、3N */
   readonly normal: Float64Array;
 }
@@ -208,11 +223,16 @@ export interface AreaContactResult {
   readonly surface: FootSurface;
   /** R_f m（'flat' では null） */
   readonly footSurfaceRadius: number | null;
-  /** a の最大値 m とその時刻 s（サンプルの最大値） */
-  readonly maxContactRadius: number;
-  readonly maxContactRadiusTime: number;
-  /** 接触域の足の面からのはみ出しの最大 m（サンプルの最大値、05 §6.16.6）。はみ出しがなければ 0 */
-  readonly maxFaceOverhang: number;
+  /** a の最大値 m とその時刻 s（サンプルの最大値）。'foot' では null */
+  readonly maxContactRadius: number | null;
+  readonly maxContactRadiusTime: number | null;
+  /** A の最大値 m² とその時刻 s（サンプルの最大値） */
+  readonly maxProjectedArea: number;
+  readonly maxProjectedAreaTime: number;
+  /** 接触域の足の面からのはみ出しの最大 m（サンプルの最大値、05 §6.16.6）。はみ出しがなければ 0。'foot' では足の形の中だけで数えるので null */
+  readonly maxFaceOverhang: number | null;
+  /** 'foot' だけ：終わりの V（時間積分）と、終わりの配置から直接求めた体積との差 m³（数値誤差の点検、05 §6.17.4）。それ以外は null */
+  readonly volumeDrift: number | null;
 }
 
 /** 脚の結果（05 §6.15.7）。 */
@@ -252,6 +272,8 @@ interface State {
   readonly frictionWork: number;
   /** 重力の仕事（有限質量の足：ボールと足（と下腿）、無限質量の足：足とともに並進する系のボール） */
   readonly gravityWork: number;
+  /** V m³：重なりの体積の時間積分（'foot' だけで使う。それ以外は 0 のまま、05 §6.17.2） */
+  readonly overlapVolume: number;
   /** 脚の状態（脚なしでは null） */
   readonly leg: LegState | null;
 }
@@ -272,6 +294,8 @@ interface Derivative {
   readonly normalPower: number;
   readonly frictionPower: number;
   readonly gravityPower: number;
+  /** V̇ = −A u_n（'foot' だけ。それ以外は 0） */
+  readonly overlapRate: number;
   readonly leg: LegDerivative | null;
 }
 
@@ -304,6 +328,10 @@ interface ContactEvaluation {
   readonly rawNormalForce: number;
   /** a：交わりの円の半径 m（面接触だけ。'compliant' では 0） */
   readonly contactRadius: number;
+  /** A m²（面接触だけ。'compliant' では 0） */
+  readonly projectedArea: number;
+  /** 作用点が足の表面にあるか（'foot' だけで判定する。それ以外は true） */
+  readonly pointOnFoot: boolean;
   readonly normalForce: number;
   readonly tangentialForce: Vec3;
   /** ボールに働く力 F = F_n n + F_t */
@@ -331,6 +359,8 @@ interface AreaModel {
   readonly gaugePressure: number;
   /** R_f m（'flat' では null） */
   readonly footSurfaceRadius: number | null;
+  /** 足の形と N_ψ（'foot' 以外では null） */
+  readonly foot: { readonly shape: FootShapeModel; readonly azimuths: number } | null;
 }
 
 interface LegModel {
@@ -397,8 +427,19 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
   let approach: number;
   let point: Vec3;
   let sphereRadiusSquared: number | null = null;
+  let overlapArea: number | null = null;
+  let pointOnFoot = true;
   const rf = model.area?.footSurfaceRadius ?? null;
-  if (rf === null) {
+  const measured = model.area?.foot ?? null;
+  if (measured !== null) {
+    // 'foot'：法線 e と射影の面積 A は重なりの体積の勾配、作用点は −e の向きに初めて足の表面に当たる点（05 §6.17.2）
+    const o = footOverlap(measured.shape, rotate(conjugate(q), sub(ball.position, foot.position)), model.ball.radius, measured.azimuths);
+    normal = rotate(q, o.normal);
+    approach = o.approach;
+    overlapArea = o.projectedArea;
+    pointOnFoot = o.pointDistance !== null;
+    point = addScaled(ball.position, normal, -(o.pointDistance ?? model.ball.radius - approach));
+  } else if (rf === null) {
     normal = rotate(q, UNIT_Z);
     const s = dot(sub(ball.position, faceCenter), normal);
     approach = model.ball.radius - s;
@@ -420,11 +461,16 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
   // 面接触（'flat'）：a² = h(2R − h)、弾性の力 ΔP π a²（05 §6.16.2・§6.16.4）。h の符号によらず同じ多項式を使う（δ と同じ扱い）。
   let rawNormalForce: number;
   let contactRadius = 0;
+  let projectedArea = 0;
   if (model.area === null) {
     rawNormalForce = model.stiffness * approach - model.damping * un;
+  } else if (overlapArea !== null) {
+    projectedArea = overlapArea;
+    rawNormalForce = model.area.gaugePressure * overlapArea - model.damping * un;
   } else {
     const radiusSquared = sphereRadiusSquared ?? approach * (2 * model.ball.radius - approach);
     contactRadius = Math.sqrt(Math.max(radiusSquared, 0));
+    projectedArea = Math.PI * contactRadius * contactRadius;
     rawNormalForce = model.area.gaugePressure * Math.PI * radiusSquared - model.damping * un;
   }
   const normalForce = Math.max(rawNormalForce, 0);
@@ -432,22 +478,29 @@ function evaluateContact(model: Model, ball: RigidBodyState, foot: RigidBodyStat
   const force = addScaled(tangentialForce, normal, normalForce);
   return {
     normal, faceCenter, approach, point, ballArm, footArm, relativeNormalSpeed: un, relativeTangentialVelocity: ut,
-    rawNormalForce, contactRadius, normalForce, tangentialForce, force,
+    rawNormalForce, contactRadius, projectedArea, pointOnFoot, normalForce, tangentialForce, force,
   };
 }
 
-/**
- * ばねに蓄えたエネルギー（h ≥ 0）。'compliant' は ½kδ²、面接触（'flat'）は ΔP V(h)、V = π h²(R − h/3)（05 §6.16.2）。
- */
-function springEnergy(model: Model, approach: number): number {
-  if (model.area === null) return 0.5 * model.stiffness * approach * approach;
+/** ばねに蓄えたエネルギー。'compliant' は ½k max(δ, 0)²、面接触は ΔP V（05 §6.16.2・§6.17.4）。 */
+function springEnergy(model: Model, state: State, c: ContactEvaluation): number {
+  if (model.area === null) {
+    const approach = Math.max(c.approach, 0);
+    return 0.5 * model.stiffness * approach * approach;
+  }
+  return model.area.gaugePressure * contactOverlapVolume(model, model.area, state, c);
+}
+
+/** 重なりの体積 V。'flat' は π h²(R − h/3)（h = max(h, 0)、05 §6.16.2）、'foot' は時間積分した値（05 §6.17.2）。 */
+function contactOverlapVolume(model: Model, area: AreaModel, state: State, c: ContactEvaluation): number {
+  if (area.foot !== null) return state.overlapVolume;
   const r = model.ball.radius;
-  const h = approach;
-  const rf = model.area.footSurfaceRadius;
-  if (rf === null) return model.area.gaugePressure * Math.PI * h * h * (r - h / 3);
+  const h = Math.max(c.approach, 0);
+  const rf = area.footSurfaceRadius;
+  if (rf === null) return Math.PI * h * h * (r - h / 3);
   // 'sphere'：V = π h² (12 R R_f − 4(R + R_f) h + h²) / (12 d)、d = R + R_f − h（05 §6.16.2）
   const d = r + rf - h;
-  return model.area.gaugePressure * Math.PI * h * h * (12 * r * rf - 4 * (r + rf) * h + h * h) / (12 * d);
+  return Math.PI * h * h * (12 * r * rf - 4 * (r + rf) * h + h * h) / (12 * d);
 }
 
 /**
@@ -456,7 +509,10 @@ function springEnergy(model: Model, approach: number): number {
  * h が有限でなければ（発散）、ここで contact-unstable になる。
  */
 function tooDeep(model: Model, c: ContactEvaluation): boolean {
-  return model.area !== null && !(c.approach < model.ball.radius);
+  if (model.area === null) return false;
+  if (!(c.approach < model.ball.radius)) return true;
+  // 'foot'：足が丸ごとボールの球の中に入ると、球面と交わらず A = 0 になる（05 §6.17.2 の適用の範囲外）
+  return model.area.foot !== null && c.approach > 0 && !(c.projectedArea > 0);
 }
 
 /** 接触域の足の面からのはみ出し m（05 §6.16.6）。max(|p_x| + a − L_x/2, |p_y| + a − L_y/2)。負ならはみ出していない。 */
@@ -537,6 +593,7 @@ function evaluateLeg(leg: LegModel, foot: RigidBodyState, legState: LegState): L
 function derivative(model: Model, state: State): Derivative {
   const { ball, foot } = state;
   const c = evaluateContact(model, ball, foot);
+  const overlapRate = (model.area?.foot ?? null) === null ? 0 : -c.projectedArea * c.relativeNormalSpeed;
   const ballInertia = model.ball.inertiaCoefficient * model.ball.mass * model.ball.radius * model.ball.radius;
   const ballDerivative: BodyDerivative = {
     position: ball.linearVelocity,
@@ -599,7 +656,7 @@ function derivative(model: Model, state: State): Derivative {
     return {
       ball: ballDerivative, foot: footDerivative, impulse: c.force,
       normalPower: -c.normalForce * c.relativeNormalSpeed, frictionPower: -dot(c.tangentialForce, c.relativeTangentialVelocity),
-      gravityPower, leg: legDerivative,
+      gravityPower, overlapRate, leg: legDerivative,
     };
   }
   return {
@@ -609,6 +666,7 @@ function derivative(model: Model, state: State): Derivative {
     normalPower: -c.normalForce * c.relativeNormalSpeed,
     frictionPower: -dot(c.tangentialForce, c.relativeTangentialVelocity),
     gravityPower,
+    overlapRate,
     leg: null,
   };
 }
@@ -632,6 +690,7 @@ function advance(s: State, d: Derivative, h: number): State {
     normalWork: s.normalWork + d.normalPower * h,
     frictionWork: s.frictionWork + d.frictionPower * h,
     gravityWork: s.gravityWork + d.gravityPower * h,
+    overlapVolume: s.overlapVolume + d.overlapRate * h,
     leg: s.leg === null || d.leg === null ? s.leg : {
       shank: advanceBody(s.leg.shank, d.leg.shank, h),
       time: s.leg.time + h,
@@ -666,6 +725,7 @@ function rk4(model: Model, s: State, h: number): State {
     normalPower: w(k1.normalPower, k2.normalPower, k3.normalPower, k4.normalPower),
     frictionPower: w(k1.frictionPower, k2.frictionPower, k3.frictionPower, k4.frictionPower),
     gravityPower: w(k1.gravityPower, k2.gravityPower, k3.gravityPower, k4.gravityPower),
+    overlapRate: w(k1.overlapRate, k2.overlapRate, k3.overlapRate, k4.overlapRate),
     leg: k1.leg === null || k2.leg === null || k3.leg === null || k4.leg === null ? null : {
       shank: combineBody(k1.leg.shank, k2.leg.shank, k3.leg.shank, k4.leg.shank),
       ankleDampingPower: w(k1.leg.ankleDampingPower, k2.leg.ankleDampingPower, k3.leg.ankleDampingPower, k4.leg.ankleDampingPower),
@@ -689,6 +749,7 @@ function hasEnded(c: ContactEvaluation): boolean {
 
 /** 作用点が足の接触面（+z_b 面）の中にあるか（05 §6.14.6）。 */
 function onFace(model: Model, foot: RigidBodyState, c: ContactEvaluation): boolean {
+  if (model.area !== null && model.area.foot !== null) return c.pointOnFoot; // 05 §6.17.2
   const local = rotate(conjugate(normalizeQuat(foot.orientation)), sub(c.point, c.faceCenter));
   const [lx, ly] = model.foot.shape.dimensions;
   return Math.abs(local[0]) <= lx / 2 && Math.abs(local[1]) <= ly / 2;
@@ -748,7 +809,7 @@ class HistoryBuilder {
     ballPosition: [], ballLinearVelocity: [], ballOrientation: [], ballAngularVelocity: [],
     footPosition: [], footLinearVelocity: [], footOrientation: [], footAngularVelocity: [], leg: [], area: [],
   };
-  private readonly areaColumns: Record<keyof AreaHistory, number[]> = { contactRadius: [], normal: [] };
+  private readonly areaColumns: Record<keyof AreaHistory, number[]> = { contactRadius: [], projectedArea: [], overlapVolume: [], normal: [] };
   private readonly legColumns: Record<keyof LegHistory, number[]> = {
     ankleForce: [], ankleTorque: [], ankleRotation: [], jointGap: [], kneeForce: [],
     shankPosition: [], shankLinearVelocity: [], shankOrientation: [], shankAngularVelocity: [],
@@ -756,11 +817,11 @@ class HistoryBuilder {
 
   // Node の型の除去（scripts/）で動くよう、パラメータプロパティを使わない
   private readonly withLeg: boolean;
-  private readonly withArea: boolean;
+  private readonly area: AreaModel | null;
 
-  constructor(withLeg: boolean, withArea: boolean) {
+  constructor(withLeg: boolean, area: AreaModel | null) {
     this.withLeg = withLeg;
-    this.withArea = withArea;
+    this.area = area;
   }
 
   pushLeg(s: LegState, l: LegEvaluation): void {
@@ -776,7 +837,7 @@ class HistoryBuilder {
     col.shankAngularVelocity.push(...s.shank.angularVelocity);
   }
 
-  push(time: number, s: State, c: ContactEvaluation): void {
+  push(time: number, s: State, c: ContactEvaluation, overlap: number): void {
     const col = this.columns;
     col.time.push(time);
     col.normalForce.push(c.normalForce);
@@ -791,8 +852,10 @@ class HistoryBuilder {
     col.footLinearVelocity.push(...s.foot.linearVelocity);
     col.footOrientation.push(...s.foot.orientation);
     col.footAngularVelocity.push(...s.foot.angularVelocity);
-    if (this.withArea) {
+    if (this.area !== null) {
       this.areaColumns.contactRadius.push(c.contactRadius);
+      this.areaColumns.projectedArea.push(c.projectedArea);
+      this.areaColumns.overlapVolume.push(overlap);
       this.areaColumns.normal.push(...c.normal);
     }
   }
@@ -802,9 +865,12 @@ class HistoryBuilder {
     const leg = this.withLeg
       ? Object.fromEntries(Object.entries(this.legColumns).map(([key, values]) => [key, Float64Array.from(values)])) as unknown as LegHistory
       : null;
-    const area = this.withArea
-      ? Object.fromEntries(Object.entries(this.areaColumns).map(([key, values]) => [key, Float64Array.from(values)])) as unknown as AreaHistory
-      : null;
+    const area = this.area === null
+      ? null
+      : {
+        ...Object.fromEntries(Object.entries(this.areaColumns).map(([key, values]) => [key, Float64Array.from(values)])),
+        ...(this.area.foot === null ? {} : { contactRadius: null }),
+      } as unknown as AreaHistory;
     return { ...Object.fromEntries(entries), leg, area } as unknown as ContactHistory;
   }
 }
@@ -873,13 +939,13 @@ function isFiniteBody(b: RigidBodyState): boolean {
  */
 function checkStable(model: Model, s: State, c: ContactEvaluation, kineticBefore: number | null, time: number): SimResult<never> | null {
   const finite = isFiniteBody(s.ball) && isFiniteBody(s.foot) && isFiniteVec(s.impulse)
-    && [s.normalWork, s.frictionWork, s.gravityWork].every(Number.isFinite)
+    && [s.normalWork, s.frictionWork, s.gravityWork, s.overlapVolume].every(Number.isFinite)
     && (s.leg === null || (isFiniteBody(s.leg.shank) && Number.isFinite(s.leg.kneeDriveWork)));
   if (!finite) return fail('contact-unstable', 'the contact integration produced a non-finite state', { time });
   if (kineticBefore === null) return null;
   const kinetic = kineticForBalance(model, s);
   if (kinetic === null) return null;
-  let stored = springEnergy(model, Math.max(c.approach, 0));
+  let stored = springEnergy(model, s, c);
   let supplied = s.gravityWork;
   if (model.leg !== null && s.leg !== null) {
     const l = evaluateLeg(model.leg, s.foot, s.leg);
@@ -909,13 +975,26 @@ export function solveCompliantContact(setup: ImpactSetup, params: CompliantConta
 }
 
 /**
- * 衝突直前の状態から、面接触を時間積分する（05 §6.16）。'flat'（3a）は buildImpactSetup、'sphere'（3b）は buildCurvedImpactSetup の状態を使う。
+ * 衝突直前の状態から、面接触を時間積分する（05 §6.16）。'flat'（3a）は buildImpactSetup、'sphere'（3b）は buildCurvedImpactSetup、
+ * 'foot'（05 §6.17）は buildFootPartImpactSetup の状態を使う。
  * 'sphere' では R_f（P-45）の範囲を確かめ、範囲外なら invalid-parameter。
  * 失敗は solveCompliantContact と同じ。加えて、押し込みが h ≥ R になったら contact-unstable（05 §6.16.2）。
  */
 export function solveAreaContact(setup: ImpactSetup, params: AreaContactParameters, footModel: FootModel): SimResult<ContactResult> {
   if (params.surface === 'flat') {
-    return integrateContact(setup, params, footModel, { surface: 'flat', gaugePressure: params.gaugePressure, footSurfaceRadius: null });
+    return integrateContact(setup, params, footModel, { surface: 'flat', gaugePressure: params.gaugePressure, footSurfaceRadius: null, foot: null });
+  }
+  if (params.surface === 'foot') {
+    if (params.footShape === undefined) return fail('invalid-parameter', `the foot surface 'foot' requires the foot shape (P-46〜P-48)`);
+    const azimuths = params.overlapAzimuths ?? Number.NaN;
+    if (!(Number.isInteger(azimuths) && azimuths % 2 === 0 && azimuths >= MIN_OVERLAP_AZIMUTHS && azimuths <= MAX_OVERLAP_AZIMUTHS)) {
+      return fail('invalid-parameter', `overlap azimuth count N_ψ (P-51) must be an even integer in [${MIN_OVERLAP_AZIMUTHS}, ${MAX_OVERLAP_AZIMUTHS}] (${azimuths})`);
+    }
+    const shape = prepareFootShape(params.footShape);
+    if (!shape.ok) return shape;
+    return integrateContact(setup, params, footModel, {
+      surface: 'foot', gaugePressure: params.gaugePressure, footSurfaceRadius: null, foot: { shape: shape.value, azimuths },
+    });
   }
   if (params.surface !== 'sphere') return fail('invalid-setting', `unknown foot surface '${String(params.surface)}'`);
   const rf = params.footSurfaceRadius ?? Number.NaN;
@@ -924,7 +1003,7 @@ export function solveAreaContact(setup: ImpactSetup, params: AreaContactParamete
   if (!(Number.isFinite(rf) && rf > bounds.exclusive && rf >= bounds.inclusive)) {
     return fail('invalid-parameter', `foot surface radius R_f (P-45) is out of range (${rf}; needs R_f > ${bounds.exclusive} and R_f ≥ ${bounds.inclusive}, 05 §10.3)`);
   }
-  return integrateContact(setup, params, footModel, { surface: 'sphere', gaugePressure: params.gaugePressure, footSurfaceRadius: rf });
+  return integrateContact(setup, params, footModel, { surface: 'sphere', gaugePressure: params.gaugePressure, footSurfaceRadius: rf, foot: null });
 }
 
 function integrateContact(setup: ImpactSetup, params: CompliantContactParameters, footModel: FootModel, area: AreaModel | null): SimResult<ContactResult> {
@@ -963,7 +1042,7 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
 
   let state: State = {
     ball: setup.ball, foot: startFoot,
-    impulse: ZERO, normalWork: 0, frictionWork: 0, gravityWork: 0, leg: leg === null ? null : leg.state,
+    impulse: ZERO, normalWork: 0, frictionWork: 0, gravityWork: 0, overlapVolume: 0, leg: leg === null ? null : leg.state,
   };
   const initial = evaluateContact(model, state.ball, state.foot);
   const approachSpeed = -initial.relativeNormalSpeed;
@@ -974,16 +1053,24 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
   if (!onFace(model, state.foot, initial)) return fail('contact-off-face', 'the contact point is outside the foot contact face at t = 0', { time: 0 });
 
   const kineticBefore = kineticForBalance(model, state);
-  const history = new HistoryBuilder(model.leg !== null, model.area !== null);
-  history.push(0, state, initial);
+  const history = new HistoryBuilder(model.leg !== null, model.area);
+  const record = (t: number, s: State, c: ContactEvaluation): void => {
+    history.push(t, s, c, model.area === null ? 0 : contactOverlapVolume(model, model.area, s, c));
+  };
+  record(0, state, initial);
   // 面接触の集計（05 §6.16.6・§6.16.7）。はみ出しは 0 から（はみ出しがなければ 0）
-  const areaStats = { maxRadius: initial.contactRadius, maxRadiusTime: 0, maxOverhang: 0 };
+  const areaStats = { maxRadius: initial.contactRadius, maxRadiusTime: 0, maxArea: initial.projectedArea, maxAreaTime: 0, maxOverhang: 0 };
   const sampleArea = (s: State, c: ContactEvaluation, t: number): void => {
     if (model.area === null) return;
     if (c.contactRadius > areaStats.maxRadius) {
       areaStats.maxRadius = c.contactRadius;
       areaStats.maxRadiusTime = t;
     }
+    if (c.projectedArea > areaStats.maxArea) {
+      areaStats.maxArea = c.projectedArea;
+      areaStats.maxAreaTime = t;
+    }
+    if (model.area.foot !== null) return; // 足の形の中だけで数えるので、はみ出しはない（05 §6.17.1）
     areaStats.maxOverhang = Math.max(areaStats.maxOverhang, faceOverhang(model, s.foot, c));
   };
   sampleArea(state, initial, 0);
@@ -1041,7 +1128,7 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
       const unstableEnd = checkStable(model, end, endEval, kineticBefore, endTime);
       if (unstableEnd !== null) return unstableEnd;
       if (!onFace(model, end.foot, endEval)) return fail('contact-off-face', 'the contact point left the foot contact face', { time: endTime });
-      history.push(endTime, end, endEval);
+      record(endTime, end, endEval);
       const endLeg = sampleLeg(end);
       sampleArea(end, endEval, endTime);
       // 終わりのサンプルも最大値の集計に含める（IV-08-C の D02）
@@ -1059,7 +1146,7 @@ function integrateContact(setup: ImpactSetup, params: CompliantContactParameters
     state = next;
     current = c;
     time = step === maxSteps ? params.maxTime : step * dt;
-    history.push(time, state, c);
+    record(time, state, c);
     sampleLeg(state);
     sampleArea(state, c, time);
     if (c.normalForce > peak.force) peak = { force: c.normalForce, time };
@@ -1075,10 +1162,10 @@ function finish(
   model: Model, end: State, endEval: ContactEvaluation, endTime: number, kineticBefore: number | null, approachSpeed: number,
   peak: { force: number; time: number }, deepest: { approach: number; time: number }, minVerticalForce: number, history: HistoryBuilder,
   endLeg: LegEvaluation | null, legStats: { maxGap: number; maxRotation: number },
-  areaStats: { maxRadius: number; maxRadiusTime: number; maxOverhang: number },
+  areaStats: { maxRadius: number; maxRadiusTime: number; maxArea: number; maxAreaTime: number; maxOverhang: number },
 ): ContactResult {
   const kineticAfter = kineticForBalance(model, end);
-  const residualSpringEnergy = springEnergy(model, Math.max(endEval.approach, 0));
+  const residualSpringEnergy = springEnergy(model, end, endEval);
   const energy: ContactEnergyBalance | null = kineticBefore === null || kineticAfter === null
     ? null
     : {
@@ -1111,12 +1198,20 @@ function finish(
   let areaResult: AreaContactResult | null = null;
   if (model.area !== null) {
     if (areaStats.maxOverhang > 0) warnings.push('contact-area-exceeds-face');
+    const measured = model.area.foot;
     areaResult = {
       surface: model.area.surface,
       footSurfaceRadius: model.area.footSurfaceRadius,
-      maxContactRadius: areaStats.maxRadius,
-      maxContactRadiusTime: areaStats.maxRadiusTime,
-      maxFaceOverhang: areaStats.maxOverhang,
+      maxContactRadius: measured === null ? areaStats.maxRadius : null,
+      maxContactRadiusTime: measured === null ? areaStats.maxRadiusTime : null,
+      maxProjectedArea: areaStats.maxArea,
+      maxProjectedAreaTime: areaStats.maxAreaTime,
+      maxFaceOverhang: measured === null ? areaStats.maxOverhang : null,
+      volumeDrift: measured === null ? null : end.overlapVolume - overlapVolume(
+        measured.shape,
+        rotate(conjugate(normalizeQuat(end.foot.orientation)), sub(end.ball.position, end.foot.position)),
+        model.ball.radius, measured.azimuths,
+      ),
     };
   }
   return {

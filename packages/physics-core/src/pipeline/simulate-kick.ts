@@ -9,7 +9,7 @@
 // - Core は既定値を持たない。計算に使うパラメータの値が未決定（null）なら、その ID をまとめて invalid-parameter で返す。
 import { boxInertia } from '../bodies/dynamics';
 import type { BallParams, FootParams } from '../bodies/types';
-import { buildCurvedImpactSetup, buildImpactSetup } from '../contact/setup';
+import { buildCurvedImpactSetup, buildFootPartImpactSetup, buildImpactSetup } from '../contact/setup';
 import { solveImpact } from '../contact/solver';
 import {
   footSurfaceRadiusLowerBounds, solveAreaContact, solveCompliantContact, type ContactResult, type ContactWarning, type FootSurface, type LegParameters,
@@ -32,6 +32,7 @@ import { ACCEPTED_RANGES, describeRange, inRange, type AcceptedRange } from './r
 // 省略したとき（瞬間衝突）の結果は 0.2.0 と同じ。
 // 0.4.0（P3-D2、2026-12-28、ADR-0015）：面接触（05 §6.16、contactModel 'area'・footSurface）を加えた。'area' を渡すと 0.3.0 と結果が変わる。
 // 'impulse'・'compliant' の結果は 0.3.0 と同じ。
+// 実測にもとづく足の形（05 §6.17、footSurface 'foot'）は、既存の設定の結果を変えないので、加えた時点（FB-B2）では上げない。Lab で選べるようにするときに上げる（04 §6）。
 export const MODEL_VERSION = '0.4.0';
 
 /** 回転減衰のモデルの選択（05 §7.5）。'linear' は P-14、'torque-coefficient' は P-22 の定数を使う。 */
@@ -65,7 +66,7 @@ export interface SimulationSettings {
   readonly contactMaxTime?: number;
   /** 脚のモデル（05 §6.15、省略時は 'none'）。'none' 以外は 'compliant'・'area' と有限質量の足のときだけ */
   readonly legModel?: LegModelSelection;
-  /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere' は 'area' のときだけ（R_f は P-45） */
+  /** 面接触の足の面の形（05 §6.16.1 の 3、省略時は 'flat'）。'sphere'（R_f は P-45）と 'foot'（05 §6.17、input.footPart が要る）は 'area' のときだけ */
   readonly footSurface?: FootSurface;
 }
 
@@ -124,7 +125,7 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
     ...(input.footModel === 'finite-mass' ? [p.footMass, p.footInertiaBody] : []),
     ...(contactModelOf(settings) === 'impulse'
       ? [p.restitution]
-      : [p.ballGaugePressure, p.ballDamping, p.frictionRegularizationSpeed, p.contactTimeStep]),
+      : [p.ballGaugePressure, p.ballDamping, p.frictionRegularizationSpeed, contactTimeStepEntry(p, settings)]),
     ...(legModelOf(settings) === 'none'
       ? []
       : [
@@ -132,6 +133,7 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
         p.ankleRotationalStiffness, p.ankleRotationalDamping, p.jointPenaltyStiffness, p.jointPenaltyDamping, p.jointGapThreshold,
       ]),
     ...(settings.footSurface === 'sphere' ? [p.footSurfaceRadius] : []),
+    ...(settings.footSurface === 'foot' ? [p.footShapeVertices, p.footShapeRounding, p.bootThickness, p.overlapAzimuths, p.footPartAngles] : []),
     p.friction, p.gravity, p.timeStep, p.wind,
     p.rollReferenceThreshold,
   ];
@@ -155,6 +157,11 @@ function requiredEntries(parameters: ParameterSet, input: KickInput, settings: S
 
 function contactModelOf(settings: SimulationSettings): ContactModel {
   return settings.contactModel ?? 'impulse';
+}
+
+/** 接触の時間刻み Δt_c：足の形（'foot'）は 1 ステップの計算が重いので P-53、それ以外は P-33（05 §6.17.7）。 */
+function contactTimeStepEntry(p: ParameterSet, settings: SimulationSettings): ParameterEntry<number> {
+  return settings.footSurface === 'foot' ? p.footShapeTimeStep : p.contactTimeStep;
 }
 
 function legModelOf(settings: SimulationSettings): LegModelSelection {
@@ -234,9 +241,9 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
       { name: 'ball gauge pressure ΔP', value: v(p.ballGaugePressure), range: r.ballGaugePressure, code: 'invalid-parameter', id: 'P-30' },
       { name: 'ball damping c', value: v(p.ballDamping), range: r.ballDamping, code: 'invalid-parameter', id: 'P-31' },
       { name: 'friction regularization speed v_s', value: v(p.frictionRegularizationSpeed), range: r.frictionRegularizationSpeed, code: 'invalid-parameter', id: 'P-32' },
-      { name: 'contact time step Δt_c', value: v(p.contactTimeStep), range: r.contactTimeStep, code: 'invalid-parameter', id: 'P-33' },
+      { name: 'contact time step Δt_c', value: v(contactTimeStepEntry(p, settings)), range: r.contactTimeStep, code: 'invalid-parameter', id: contactTimeStepEntry(p, settings).id },
       { name: 'contact max time T_c', value: maxTime, range: r.contactMaxTime, code: 'invalid-setting' },
-      { name: 'contact step count T_c / Δt_c', value: maxTime / v(p.contactTimeStep), range: r.contactStepCount, code: 'invalid-setting' },
+      { name: 'contact step count T_c / Δt_c', value: maxTime / v(contactTimeStepEntry(p, settings)), range: r.contactStepCount, code: 'invalid-setting' },
     );
   }
   if (legModelOf(settings) !== 'none') {
@@ -252,6 +259,17 @@ function validateRanges(input: KickInput, parameters: ParameterSet, settings: Si
       { name: 'joint penalty stiffness k_J', value: v(p.jointPenaltyStiffness), range: r.jointPenaltyStiffness, code: 'invalid-parameter', id: 'P-42' },
       { name: 'joint penalty damping c_J', value: v(p.jointPenaltyDamping), range: r.jointPenaltyDamping, code: 'invalid-parameter', id: 'P-43' },
       { name: 'joint gap threshold ε_J', value: v(p.jointGapThreshold), range: r.jointGapThreshold, code: 'invalid-parameter', id: 'P-44' },
+    );
+  }
+  if (settings.footSurface === 'foot') {
+    const angles = v(p.footPartAngles);
+    checks.push(
+      ...v(p.footShapeVertices).flat().map((value): RangeCheck => ({ name: 'foot shape vertex component', value, range: r.footShapeVertexComponent, code: 'invalid-parameter', id: 'P-46' })),
+      { name: 'foot shape rounding r_0', value: v(p.footShapeRounding), range: r.footShapeRounding, code: 'invalid-parameter', id: 'P-47' },
+      { name: 'boot thickness t_s', value: v(p.bootThickness), range: r.bootThickness, code: 'invalid-parameter', id: 'P-48' },
+      { name: 'overlap azimuth count N_ψ', value: v(p.overlapAzimuths), range: r.overlapAzimuths, code: 'invalid-parameter', id: 'P-51' },
+      ...[angles.instep, angles.inside, angles.outside].map((value): RangeCheck => ({ name: 'foot part angle β_0', value, range: r.footPartAngle, code: 'invalid-parameter', id: 'P-52' })),
+      { name: 'foot part offset β', value: input.footPart?.around ?? Number.NaN, range: r.footPartAngle, code: 'invalid-input' },
     );
   }
   const f = settings.forces;
@@ -301,11 +319,17 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
   if (legModelOf(settings) !== 'none' && (contactModelOf(settings) === 'impulse' || input.footModel !== 'finite-mass')) {
     return fail('invalid-setting', `the leg model '${legModelOf(settings)}' requires contactModel 'compliant' or 'area' and the finite-mass foot`);
   }
-  // 足の面の形は面接触だけで選ぶ（04 §6）。'sphere' は 'area' のときだけ
+  // 足の面の形は面接触だけで選ぶ（04 §6）。'sphere'・'foot' は 'area' のときだけ
   const surface = settings.footSurface ?? 'flat';
-  if (surface !== 'flat' && surface !== 'sphere') return fail('invalid-setting', `unknown foot surface '${String(surface)}'`);
-  if (surface === 'sphere' && contactModelOf(settings) !== 'area') {
-    return fail('invalid-setting', `the foot surface 'sphere' requires contactModel 'area'`);
+  if (surface !== 'flat' && surface !== 'sphere' && surface !== 'foot') return fail('invalid-setting', `unknown foot surface '${String(surface)}'`);
+  if (surface !== 'flat' && contactModelOf(settings) !== 'area') {
+    return fail('invalid-setting', `the foot surface '${surface}' requires contactModel 'area'`);
+  }
+  if (surface === 'foot') {
+    const side: unknown = input.footPart?.side;
+    if (side !== 'instep' && side !== 'inside' && side !== 'outside') {
+      return fail('invalid-input', `the foot surface 'foot' requires input.footPart with a side of 'instep', 'inside' or 'outside' (${String(side)})`);
+    }
   }
   const missing = requiredEntries(parameters, input, settings).filter((e) => e.value === null).map((e) => e.id);
   if (missing.length > 0) {
@@ -348,7 +372,12 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     }
   }
   const geometry = { ball, foot, rollReferenceThreshold: v(p.rollReferenceThreshold) };
-  const setup = sphere ? buildCurvedImpactSetup(input, geometry, v(p.footSurfaceRadius)) : buildImpactSetup(input, geometry);
+  const footShape = surface === 'foot' ? { vertices: v(p.footShapeVertices), radius: v(p.footShapeRounding) + v(p.bootThickness) } : null;
+  const setup = footShape !== null
+    ? buildFootPartImpactSetup(input, geometry, footShape, {
+      partAngle: v(p.footPartAngles)[input.footPart!.side], along: input.footPart!.along, around: input.footPart!.around,
+    })
+    : sphere ? buildCurvedImpactSetup(input, geometry, v(p.footSurfaceRadius)) : buildImpactSetup(input, geometry);
   if (!setup.ok) return setup;
   const gravity = v(p.gravity);
   const contactModel = contactModelOf(settings);
@@ -369,13 +398,17 @@ export function simulateKick(input: KickInput, parameters: ParameterSet, setting
     // 接触中の重力は、飛翔の重力の ON/OFF に従う（05 §6.14.1 の仮定 4 は ON の場合）。
     const contactParams = {
       ball, foot, gaugePressure: v(p.ballGaugePressure), damping: v(p.ballDamping), friction: v(p.friction),
-      regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(p.contactTimeStep),
+      regularizationSpeed: v(p.frictionRegularizationSpeed), timeStep: v(contactTimeStepEntry(p, settings)),
       gravity: settings.forces.gravity ? gravity : 0,
       maxTime: settings.contactMaxTime ?? Number.NaN, eventTimeTolerance: settings.eventTimeTolerance,
       ...(legModelOf(settings) === 'none' ? {} : { leg: legParameters(p, legModelOf(settings)) }),
     };
     const solved = contactModel === 'area'
-      ? solveAreaContact(setup.value, { ...contactParams, surface, ...(sphere ? { footSurfaceRadius: v(p.footSurfaceRadius) } : {}) }, input.footModel)
+      ? solveAreaContact(setup.value, {
+        ...contactParams, surface,
+        ...(sphere ? { footSurfaceRadius: v(p.footSurfaceRadius) } : {}),
+        ...(footShape !== null ? { footShape, overlapAzimuths: v(p.overlapAzimuths) } : {}),
+      }, input.footModel)
       : solveCompliantContact(setup.value, contactParams, input.footModel);
     if (!solved.ok) return solved;
     contact = solved.value;

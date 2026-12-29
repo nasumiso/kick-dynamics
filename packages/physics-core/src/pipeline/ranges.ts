@@ -2,7 +2,7 @@
 // 範囲はすべて仮置き（2026-10-19、人間が承認）。目的は、極端な値による桁あふれと入力の誤りを入口でまとめて
 // 防ぐことだけで（packages/physics-core/AGENTS.md）、現実のキックの値の範囲を表すものではない。
 // 範囲外は補正・切り詰めをせずに SimResult のエラーで返す。
-import { MAX_CONTACT_STEPS } from '../contact/compliant';
+import { MAX_CONTACT_STEPS, MAX_OVERLAP_AZIMUTHS, MIN_OVERLAP_AZIMUTHS } from '../contact/compliant';
 
 /** 閉区間 [min, max]。minExclusive なら (min, max]。 */
 export interface AcceptedRange {
@@ -83,6 +83,16 @@ export const ACCEPTED_RANGES = {
   jointPenaltyDamping: { min: 0, max: 1e6 },
   /** ε_J m（P-44）。正の有限値 */
   jointGapThreshold: { min: 0, max: Number.MAX_VALUE, minExclusive: true },
+  /** 足の形の頂点の各成分 m（P-46）。|x| ≤ 1 */
+  footShapeVertexComponent: { min: -1, max: 1 },
+  /** r_0 m（P-47） */
+  footShapeRounding: { min: 1e-3, max: 0.1 },
+  /** t_s m（P-48） */
+  bootThickness: { min: 0, max: 0.05 },
+  /** N_ψ（P-51）。偶数に限る（solveAreaContact で確かめる） */
+  overlapAzimuths: { min: MIN_OVERLAP_AZIMUTHS, max: MAX_OVERLAP_AZIMUTHS },
+  /** β_0 rad（P-52）、β rad（入力） */
+  footPartAngle: { min: -Math.PI, max: Math.PI },
   /** 接触の最大時間 T_c s */
   contactMaxTime: { min: 0, max: 1, minExclusive: true },
   /** 接触のステップ数 T_c / Δt_c */

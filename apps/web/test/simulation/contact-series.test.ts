@@ -64,7 +64,7 @@ describe('contact chart series (P2-D1)', () => {
     const { history: h, area } = outcome.result.contact!;
     const chart = contactRadiusChart(h, chartIndices(h, 20))!;
     expect(chart.unit).toBe('mm');
-    expect(Math.max(...chart.series[0]!.values)).toBe(area!.maxContactRadius * 1000);
+    expect(Math.max(...chart.series[0]!.values)).toBe(area!.maxContactRadius! * 1000);
     expect(chart.series[0]!.values[0]).toBe(0); // 接触の開始では 0
   });
 

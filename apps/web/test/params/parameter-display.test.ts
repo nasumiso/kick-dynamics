@@ -9,7 +9,8 @@ const entries = Object.values(DEFAULT_PARAMETER_SET) as Array<ParameterEntry<unk
 describe('default parameter set (a copy of 05 §10.2)', () => {
   it('covers every parameter ID of 05 §10.2 exactly once, with a meaning for each', () => {
     const ids = entries.map((e) => e.id).sort();
-    const expected = Array.from({ length: 45 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}` as ParameterId);
+    // P-49・P-50（空気の圧縮）は FB-C1、P-60・P-61（足首の止まり）は spec 009 の実装で加える
+    const expected = Array.from({ length: 53 }, (_, i) => `P-${String(i + 1).padStart(2, '0')}`).filter((id) => id !== 'P-49' && id !== 'P-50') as ParameterId[];
     expect(ids).toEqual(expected);
     for (const id of expected) expect(PARAMETER_MEANINGS[id]).toBeTruthy();
   });

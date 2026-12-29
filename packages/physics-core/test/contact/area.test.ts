@@ -93,7 +93,7 @@ describe('VER-P01 geometry (flat)', () => {
     const area = r.history.area!;
     for (let i = 1; i < r.history.time.length; i += 500) {
       const h = r.history.approach[i]!;
-      const a = area.contactRadius[i]!;
+      const a = area.contactRadius![i]!;
       expectClose(a * a, h * (2 * R - h), { relative: 1e-12, absolute: 1e-15 });
       const e = 1e-7;
       const dVdh = (capVolume(h + e) - capVolume(h - e)) / (2 * e);
@@ -285,8 +285,8 @@ describe('VER-P12 mirror symmetry', () => {
     expectAllClose(b.ballAfter.linearVelocity, expected.linearVelocity, { relative: 1e-9, absolute: 1e-9 });
     expectAllClose(b.ballAfter.angularVelocity, expected.angularVelocity, { relative: 1e-9, absolute: 1e-9 });
     expectClose(b.duration, a.duration, { relative: 0, absolute: 2 * EVENT_TOLERANCE });
-    expectClose(b.area!.maxContactRadius, a.area!.maxContactRadius, { relative: 1e-9, absolute: 0 });
-    expectClose(b.area!.maxFaceOverhang, a.area!.maxFaceOverhang, { relative: 1e-9, absolute: 1e-12 });
+    expectClose(b.area!.maxContactRadius!, a.area!.maxContactRadius!, { relative: 1e-9, absolute: 0 });
+    expectClose(b.area!.maxFaceOverhang!, a.area!.maxFaceOverhang!, { relative: 1e-9, absolute: 1e-12 });
   });
 });
 
@@ -365,13 +365,13 @@ describe('VER-P14 errors and warnings (flat)', () => {
       const footPos: Vec3 = [history.footPosition[3 * i]!, history.footPosition[3 * i + 1]!, history.footPosition[3 * i + 2]!];
       const point: Vec3 = [history.contactPoint[3 * i]!, history.contactPoint[3 * i + 1]!, history.contactPoint[3 * i + 2]!];
       const local = rotate(conjugate(q), sub(point, footPos)); // 足の重心から。面の中心は (0, 0, L_z/2)
-      const a = history.area!.contactRadius[i]!;
+      const a = history.area!.contactRadius![i]!;
       radius = Math.max(radius, a);
       overhang = Math.max(overhang, Math.abs(local[0]) + a - lx / 2, Math.abs(local[1]) + a - ly / 2);
     }
     expect(r.warnings).toContain('contact-area-exceeds-face');
-    expectClose(r.area!.maxFaceOverhang, overhang, { relative: 1e-12, absolute: 1e-15 });
-    expectClose(r.area!.maxContactRadius, radius, { relative: 0, absolute: 0 });
+    expectClose(r.area!.maxFaceOverhang!, overhang, { relative: 1e-12, absolute: 1e-15 });
+    expectClose(r.area!.maxContactRadius!, radius, { relative: 0, absolute: 0 });
     // 幅 0.10 m の面では h ≈ 12 mm ではみ出す（05 §6.16.6）。この構成の h_max はそれより大きい
     expect(r.maxApproach).toBeGreaterThan(0.012);
   });
@@ -379,7 +379,7 @@ describe('VER-P14 errors and warnings (flat)', () => {
   it('a shallow contact stays inside the face and has no warning', () => {
     const r = solve(headOnSetup(0.5), params(), 'kinematic-wall');
     expect(r.warnings).not.toContain('contact-area-exceeds-face');
-    expect(r.area!.maxFaceOverhang).toBe(0);
+    expect(r.area!.maxFaceOverhang!).toBe(0);
     expect(r.area).toMatchObject({ surface: 'flat', footSurfaceRadius: null });
   });
 });

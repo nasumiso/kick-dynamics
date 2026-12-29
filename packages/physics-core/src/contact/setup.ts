@@ -2,9 +2,10 @@
 import type { RigidBodyState } from '../bodies/types';
 import { validateBall, validateFoot } from '../bodies/validate';
 import { fromColumns } from '../math/mat3';
-import { fromMat3, IDENTITY_QUAT, type Quat } from '../math/quat';
+import { fromAxisAngle, fromMat3, IDENTITY_QUAT, multiply, rotate, type Quat } from '../math/quat';
 import { add, addScaled, cross, dot, isFiniteVec3, length, normalize, scale, sub, UNIT_X, UNIT_Y, type Vec3 } from '../math/vec3';
 import { fail, ok, type SimResult } from '../result';
+import { footShapeNormal, prepareFootShape, surfaceDistanceAlong, type FootShapeParams } from './foot-shape';
 import { isFiniteSetup } from './solver';
 import type { ImpactGeometryParameters, ImpactSetup, KickInput } from './types';
 
@@ -77,6 +78,61 @@ export function buildCurvedImpactSetup(input: KickInput, params: ImpactGeometryP
   const sagitta = (sx * sx + sy * sy) / (rf + radial);
   const footArm = toWorld([sx, sy, lz / 2 - sagitta]);
   const e = toWorld([sx / rf, sy / rf, radial / rf]);
+  const ballCenter: Vec3 = [0, params.ball.radius, 0];
+  const contactPoint = addScaled(ballCenter, e, -params.ball.radius);
+  const approach = dot(input.footContactPointVelocity, e);
+  if (!(approach > 0)) return fail('separating-input', `foot contact point velocity is not approaching the ball (v_A^p · e = ${approach})`);
+  return assemble(input, ballCenter, contactPoint, e, footArm, orientation);
+}
+
+/** 足の形のどこで当てるか（05 §6.17.5）。右足の物体座標。 */
+export interface FootPartPlacement {
+  /** β_0 rad：部位の角度（P-52）。+z_b から +y_b（内側）へ */
+  readonly partAngle: number;
+  /** ξ m：足の長さの向き（x_b）の位置。0 は足の重心の真上 */
+  readonly along: number;
+  /** β rad：部位の角度からのずれ */
+  readonly around: number;
+}
+
+/**
+ * 実測にもとづく足の形（05 §6.17.5）の衝突直前の状態。d・φ と部位の角度 β_0 が足の姿勢を決め（部位の基準の向き m_0 が −d を向く）、
+ * (ξ, β) が当たる場所を決める。ボールはその場所で足の表面に接するように置く（時刻 0 で h = 0）。input.footContactLocation は使わない。
+ */
+export function buildFootPartImpactSetup(
+  input: KickInput, params: ImpactGeometryParameters, footShape: FootShapeParams, part: FootPartPlacement,
+): SimResult<ImpactSetup> {
+  const prepared = prepareImpact({ ...input, footContactLocation: [0, 0] }, params);
+  if (!prepared.ok) return prepared;
+  const shape = prepareFootShape(footShape);
+  if (!shape.ok) return shape;
+  const { partAngle, along, around } = part;
+  if (![partAngle, along, around].every(Number.isFinite)) return fail('invalid-input', 'the foot part placement contains a non-finite value');
+  const { vertices, radius } = shape.value;
+  // 内側の軸：後ろの端の頂点の平均と、前の端の頂点の平均を結ぶ線（05 §6.17.5）。端は x_b の中央で分ける
+  const xs = vertices.map((p) => p[0]);
+  const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const mean = (points: readonly Vec3[]): Vec3 => scale(points.reduce((sum, p) => add(sum, p), [0, 0, 0] as Vec3), 1 / points.length);
+  const rear = mean(vertices.filter((p) => p[0] <= middle));
+  const frontVertices = vertices.filter((p) => p[0] > middle);
+  const front = frontVertices.length === 0 ? rear : mean(frontVertices);
+  if (!(along >= rear[0] && along <= front[0])) {
+    return fail('invalid-input', `the contact place ξ must be in [${rear[0]}, ${front[0]}] m along the foot (${along})`);
+  }
+  const ratio = front[0] > rear[0] ? (along - rear[0]) / (front[0] - rear[0]) : 0;
+  const start = addScaled(rear, sub(front, rear), ratio);
+  const angle = partAngle + around;
+  const direction: Vec3 = [0, Math.sin(angle), Math.cos(angle)];
+  // 足の中の点から外へ出る点：足の外の十分遠い点から、逆の向きに初めて当たる点に等しい（足は凸）
+  const reach = 2 * (radius + Math.max(...vertices.map((p) => length(sub(p, start)))));
+  const back = surfaceDistanceAlong(shape.value, addScaled(start, direction, reach), scale(direction, -1));
+  if (back === null) return fail('invalid-parameter', 'the contact place on the foot shape could not be found');
+  const place = addScaled(start, direction, reach - back);
+  const normalBody = footShapeNormal(shape.value, place);
+
+  const orientation = multiply(prepared.value.orientation, fromAxisAngle(UNIT_X, partAngle));
+  const e = rotate(orientation, normalBody);
+  const footArm = rotate(orientation, place);
   const ballCenter: Vec3 = [0, params.ball.radius, 0];
   const contactPoint = addScaled(ballCenter, e, -params.ball.radius);
   const approach = dot(input.footContactPointVelocity, e);

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { boxInertia } from '../../src/bodies/dynamics';
 import { buildImpactSetup } from '../../src/contact/setup';
 import { solveImpact } from '../../src/contact/solver';
-import type { KickInput } from '../../src/contact/types';
+import type { FootSide, KickInput } from '../../src/contact/types';
 import { stateAt, type Trajectory } from '../../src/flight/trajectory';
 import type { Vec3 } from '../../src/math/vec3';
 import type { ParameterEntry, ParameterId, ParameterSet } from '../../src/params/parameter-set';
@@ -16,6 +16,9 @@ function entry<T>(id: ParameterId, value: T | null): ParameterEntry<T> {
 }
 
 const FOOT_DIMENSIONS: Vec3 = [0.26, 0.1, 0.08];
+
+/** 足の形の頂点（05 §10.2 の P-46） */
+const FOOT_VERTICES: readonly Vec3[] = [[-0.025, 0.017, 0.022], [-0.011, 0.031, -0.017], [-0.011, -0.032, -0.017], [0.096, 0.028, 0.022], [0.096, -0.032, 0.022]];
 
 const parameters: ParameterSet = {
   ballMass: entry('P-01', 0.43),
@@ -63,6 +66,12 @@ const parameters: ParameterSet = {
   jointPenaltyDamping: entry('P-43', 2e4),
   jointGapThreshold: entry('P-44', 1e-3),
   footSurfaceRadius: entry('P-45', 0.3),
+  footShapeVertices: entry<readonly Vec3[]>('P-46', FOOT_VERTICES),
+  footShapeRounding: entry('P-47', 0.016),
+  bootThickness: entry('P-48', 0.002),
+  overlapAzimuths: entry('P-51', 32),
+  footPartAngles: entry('P-52', { instep: 0, inside: (80 * Math.PI) / 180, outside: -Math.PI / 3 }),
+  footShapeTimeStep: entry('P-53', 2e-5),
 };
 
 /** ボールの後ろ下から、前方やや上へ蹴る入力。 */
@@ -539,6 +548,38 @@ describe('simulateKick with the area contact (Phase 3a, 05 §6.16)', () => {
     expect(result.metrics.launchSpeed).toBe(Math.hypot(...contact.ballAfter.linearVelocity));
     // 面接触の警告は結果の警告にも並ぶ（05 §6.16.6）
     for (const code of contact.warnings) expect(result.warnings).toContainEqual({ stage: 'contact', code });
+  });
+
+  it('VER-Q12, Q13: the measured foot shape needs the area contact, the foot part input and its own parameters', () => {
+    const area: SimulationSettings = { ...settings, contactModel: 'area', contactMaxTime: 0.05 };
+    const shaped: SimulationSettings = { ...area, footSurface: 'foot' };
+    const withPart = (side: FootSide): KickInput => ({ ...input, footPart: { side, along: 0.01, around: 0 } });
+    const code = (r: ReturnType<typeof simulateKick>): string => (r.ok ? 'ok' : r.error.code);
+    for (const side of ['instep', 'inside', 'outside'] as const) {
+      const r = simulateKick(withPart(side), parameters, shaped);
+      if (!r.ok) throw new Error(`${side}: ${r.error.message}`);
+      const contact = r.value.contact!;
+      expect(contact.area).toMatchObject({ surface: 'foot', footSurfaceRadius: null, maxContactRadius: null, maxFaceOverhang: null });
+      expect(contact.history.area!.contactRadius).toBeNull();
+      expect(contact.warnings).not.toContain('contact-area-exceeds-face');
+      // 飛翔は接触の終わりの状態から始まる（VER-P17 と同じ）
+      expect(r.value.trajectory.time[0]).toBe(contact.duration);
+    }
+    expect(code(simulateKick(input, parameters, shaped))).toBe('invalid-input');
+    expect(code(simulateKick(withPart('toe' as FootSide), parameters, shaped))).toBe('invalid-input');
+    expect(code(simulateKick(withPart('instep'), parameters, { ...shaped, contactModel: 'compliant' }))).toBe('invalid-setting');
+    for (const key of ['footShapeVertices', 'footShapeRounding', 'bootThickness', 'overlapAzimuths', 'footPartAngles', 'footShapeTimeStep'] as const) {
+      const missing = simulateKick(withPart('instep'), withValue(key, null), shaped);
+      expect(missing.ok ? null : missing.error.details).toEqual({ missing: [parameters[key].id] });
+      // 平らな面では要求せず、部位の入力があっても結果は変わらない
+      expect(simulateKick(withPart('instep'), withValue(key, null), area).ok).toBe(true);
+    }
+    const flat = simulateKick(input, parameters, area);
+    const ignored = simulateKick(withPart('inside'), parameters, area);
+    if (!flat.ok || !ignored.ok) throw new Error('flat surface failed');
+    expect(ignored.value.contact).toEqual(flat.value.contact);
+    expect(code(simulateKick(withPart('instep'), withValue('bootThickness', 0.06), shaped))).toBe('invalid-parameter');
+    expect(code(simulateKick(withPart('instep'), withValue('overlapAzimuths', 33), shaped))).toBe('invalid-parameter');
   });
 
   it('VER-P14 (a)(b): the sphere surface needs the area contact and P-45 in range', () => {

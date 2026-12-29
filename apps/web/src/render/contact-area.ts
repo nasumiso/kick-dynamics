@@ -17,7 +17,8 @@ export interface ContactAreaSample {
 /** 再生時刻 t での接触域（サンプルの間は線形補間）。面接触の履歴がなければ null。 */
 export function contactAreaAt(history: ContactHistory, t: number): ContactAreaSample | null {
   const area = history.area;
-  if (!area) return null;
+  const radius = area?.contactRadius;
+  if (!area || !radius) return null; // 'foot' の接触域は円にならない（05 §6.17.2）
   const { index, alpha } = intervalAt(history.time, t);
   const next = Math.min(index + 1, history.time.length - 1);
   const vector = (values: Float64Array): THREE.Vector3 =>
@@ -25,7 +26,7 @@ export function contactAreaAt(history: ContactHistory, t: number): ContactAreaSa
   return {
     center: vector(history.contactPoint),
     normal: vector(area.normal).normalize(),
-    radius: area.contactRadius[index]! * (1 - alpha) + area.contactRadius[next]! * alpha,
+    radius: radius[index]! * (1 - alpha) + radius[next]! * alpha,
   };
 }
 

@@ -159,18 +159,24 @@ export function contactRows(contact: ContactResult, warnings: readonly KickWarni
   ];
   const area = contact.area;
   if (area) {
-    const a = area.maxContactRadius;
+    const { maxContactRadius: a, maxContactRadiusTime: radiusTime, maxFaceOverhang: overhang } = area;
     rows.push(
-      row('footSurface', '足の面の形（05 §6.16.1）',
-        area.footSurfaceRadius === null ? '平らな面' : `丸い面（半径 ${formatNumber(area.footSurfaceRadius, 2)} m、仮置き）`,
+      row('footSurface', '足の面の形（05 §6.16.1・§6.17）',
+        area.surface === 'foot' ? '実測にもとづく足の形'
+          : area.footSurfaceRadius === null ? '平らな面' : `丸い面（半径 ${formatNumber(area.footSurfaceRadius, 2)} m、仮置き）`,
         area.footSurfaceRadius === null ? area.surface : `${area.surface}, R_f = ${formatNumber(area.footSurfaceRadius, 4)} m`),
-      row('maxContactRadius', '接触域の半径の最大 a_max',
-        `${formatNumber(a * 1000, 1)} mm（${ms(area.maxContactRadiusTime)}）`,
-        `${formatNumber(a, 5)} m（${formatNumber(area.maxContactRadiusTime, 7)} s）`),
-      row('maxContactArea', '接触域の面積の最大 πa²', `${formatNumber(Math.PI * a * a * 1e4, 0)} cm²`, `${formatNumber(Math.PI * a * a, 5)} m²`),
-      row('maxFaceOverhang', '接触域の足の面からのはみ出しの最大（力は面を切らずに計算、05 §6.16.6）',
-        area.maxFaceOverhang > 0 ? `${formatNumber(area.maxFaceOverhang * 1000, 1)} mm` : NOT_AVAILABLE, `${formatNumber(area.maxFaceOverhang, 5)} m`),
     );
+    if (a !== null && radiusTime !== null) {
+      rows.push(row('maxContactRadius', '接触域の半径の最大 a_max',
+        `${formatNumber(a * 1000, 1)} mm（${ms(radiusTime)}）`,
+        `${formatNumber(a, 5)} m（${formatNumber(radiusTime, 7)} s）`));
+    }
+    rows.push(row('maxContactArea', a === null ? '接触域の面積の最大（法線に垂直な面への射影）' : '接触域の面積の最大 πa²',
+      `${formatNumber(area.maxProjectedArea * 1e4, 0)} cm²`, `${formatNumber(area.maxProjectedArea, 5)} m²`));
+    if (overhang !== null) {
+      rows.push(row('maxFaceOverhang', '接触域の足の面からのはみ出しの最大（力は面を切らずに計算、05 §6.16.6）',
+        overhang > 0 ? `${formatNumber(overhang * 1000, 1)} mm` : NOT_AVAILABLE, `${formatNumber(overhang, 5)} m`));
+    }
   }
   const e = contact.energy;
   if (e) {

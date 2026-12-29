@@ -18,6 +18,19 @@ export interface KickInput {
   /** ω_A：足の角速度 rad/s（ワールド座標） */
   readonly footAngularVelocity: Vec3;
   readonly footModel: FootModel;
+  /** 足のどこで当てるか（05 §6.17.5）。footSurface 'foot' のときに要求し、(s_x, s_y) の代わりに使う。それ以外では使わない */
+  readonly footPart?: FootPartInput;
+}
+
+/** 足の部位（右足、05 §6.17.5）。角度は P-52。 */
+export type FootSide = 'instep' | 'inside' | 'outside';
+
+export interface FootPartInput {
+  readonly side: FootSide;
+  /** ξ m：足の長さの向きの位置。0 は足の重心の真上、正はつま先の側 */
+  readonly along: number;
+  /** β rad：部位の角度からのずれ。正は足の内側へ */
+  readonly around: number;
 }
 
 /** 接触幾何の構築に使う物性と閾値（05 §5、§6.2、P-01〜P-06、P-26）。 */

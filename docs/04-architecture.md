@@ -234,6 +234,16 @@ type SimResult<T> = { ok: true; value: T } | { ok: false; error: SimError };
   - **結果の JSON**：`contact.area` と `contact.history.area`（`AreaHistory` の各列を数値の配列にしたもの）を加えた（P3-B2、2026-12-19。`compliant` では両方 null）。P3-D1（2026-12-28）で `schemaVersion` を 3 に上げた（ADR-0006 の改定）。
   - **`MODEL_VERSION`**：`impulse`・`compliant` の結果は変わらないので、`area` を加えた P3-B2 では上げず、Lab の既定にした P3-D2（2026-12-28）で `0.4.0` に上げた（ADR-0008・ADR-0015）。
   - **計算量**：閉じた式（平方根と四則演算が数回増えるだけ）なので、`compliant` と同じ程度の見込み。P3-B2 で計測する（spec 007 §7 の 9、OQ-18）。
+- 実測にもとづく足の形（05 §6.17、[spec 008](../specs/008-foot-shape-ball-stiffness/spec.md)）。足の形（8a）は実装済み・照合前（FB-B2、2026-12-28）、空気の圧縮（8b）は未実装：
+  - **選び方**：`footSurface: 'foot'`（`area` のときだけ。それ以外は `invalid-setting`）。Lab ではまだ選べない（FB-D1）。
+  - **入力**：`KickInput.footPart?: { side: 'instep' | 'inside' | 'outside'; along; around }`（$\beta_0$ の選択、$\xi$ m、$\beta$ rad）。`'foot'` のときだけ必須（なければ `invalid-input`）で、`footContactLocation` は使わない。右足だけを扱う（左足は 05 §6.17.5 の鏡映）。
+  - **段階の API**：`buildFootPartImpactSetup(input, geometry, footShape, { partAngle, along, around })`、`solveAreaContact` の `footShape`・`overlapAzimuths`。足の形の計算は `contact/foot-shape.ts`（`prepareFootShape`・`footOverlap`・`footShapeDistance`）。
+  - **パラメータ**：P-46〜P-48・P-51〜P-53 を `ParameterSet` に加えた。`'foot'` のときだけ要求する。接触の時間刻みは P-33 の代わりに P-53 を使う。
+  - **結果**：`AreaHistory` に `projectedArea`（$A$）・`overlapVolume`（$V$）、`AreaContactResult` に `maxProjectedArea`・`maxProjectedAreaTime`・`volumeDrift` を加えた。`foot` では円にならないので、`contactRadius`・`maxContactRadius`・`maxFaceOverhang` は null。
+  - **結果の JSON**：列が増え、null になる列があるので、`schemaVersion` を 4 に上げた（[ADR-0006](decisions/0006-result-json-format.md)）。
+  - **`MODEL_VERSION`**：既存の設定の結果は変わらないので、加えた時点では上げない（`area` のときと同じ）。Lab で選べるようにするとき（FB-D1）に上げる。
+  - **空気の圧縮（8b、案）**：`SimulationSettings` に `ballPressure?: 'constant' | 'adiabatic'`（省略は `constant`、`area` のときだけ）を加える。P-49・P-50 を使う。
+  - **計算量**：05 §6.17.7。`flat` より重い。NFR-08 の環境での計測は FB-D1 で行い、超えたら OQ-18 で判断する。
 - 飛翔の初期状態（段階 API の `simulateFlight`・`simulateFlightRun`）：位置・姿勢・速度・角速度の成分がすべて有限でなければ `invalid-input` を返す（決定、2026-10-20、IV-03-C2 の H01）。積分の途中で極端な値により有限でなくなる場合は、これまでどおり対象外とする（`packages/physics-core/AGENTS.md`）。
 - 空力係数を関数で与える場合、関数は $(Re, S)$ を受け取り、有限の値を返す。$C_D$・$C_M$ は非負、$C_L$ の符号は [05 §7.4](05-physics-model.md) の規約に従う（負の $C_L$ も拒否しない。暫定、T1.2-05）。関数が範囲外の値・NaN・無限大を返した場合や、入力が係数の定義域外の場合は、値を補正・切り詰めせずに `SimResult` のエラーとして返す。
 

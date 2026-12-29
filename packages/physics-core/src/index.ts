@@ -20,7 +20,7 @@ export {
 export type { MassProperties, MotionState } from './bodies/dynamics';
 
 export type {
-  Confidence, ParameterEntry, ParameterId, ParameterSet, RestThresholds,
+  Confidence, FootPartAngles, ParameterEntry, ParameterId, ParameterSet, RestThresholds,
 } from './params/parameter-set';
 
 export type {
@@ -35,7 +35,7 @@ export { simulateFlight, stateAt, toTrajectory } from './flight/trajectory';
 export type { Trajectory } from './flight/trajectory';
 
 export type {
-  ContactParameters, FootModel, ImpactDiagnostics, ImpactGeometryParameters, ImpactRegime, ImpactResult, ImpactSetup, ImpactWarning,
+  ContactParameters, FootModel, FootPartInput, FootSide, ImpactDiagnostics, ImpactGeometryParameters, ImpactRegime, ImpactResult, ImpactSetup, ImpactWarning,
   KickInput,
 } from './contact/types';
 export { ballContactMatrix, bodyContactMatrix, contactMatrix, finiteInertia, KINEMATIC_INERTIA } from './contact/k-matrix';
@@ -46,7 +46,10 @@ export { groundBounceHandler, groundHandler, solveGroundBounce } from './ground/
 export type { GroundParameters } from './ground/bounce';
 export { advanceRolling, constrainToGround, isStopped, rollingContactVelocity } from './ground/rolling';
 export type { RollingParameters } from './ground/rolling';
-export { buildCurvedImpactSetup, buildImpactSetup, footAxes } from './contact/setup';
+export { buildCurvedImpactSetup, buildFootPartImpactSetup, buildImpactSetup, footAxes } from './contact/setup';
+export type { FootPartPlacement } from './contact/setup';
+export { footOverlap, footShapeDistance, prepareFootShape } from './contact/foot-shape';
+export type { FootOverlap, FootShapeModel, FootShapeParams } from './contact/foot-shape';
 export { footSurfaceRadiusLowerBounds, solveAreaContact, solveCompliantContact } from './contact/compliant';
 export type {
   AreaContactParameters, AreaContactResult, AreaHistory,
